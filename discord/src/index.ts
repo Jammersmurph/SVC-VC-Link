@@ -2,6 +2,7 @@ import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import { Message } from "./protocol.js";
+import { BridgeState } from "./state.js";
 
 const token = process.env.BRIDGE_TOKEN;
 if (!token || token.length < 32) throw new Error("BRIDGE_TOKEN must be at least 32 characters");
@@ -12,6 +13,7 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error("Invali
 const server = createServer((_req, res) => { res.writeHead(404).end(); });
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 let active: WebSocket | undefined;
+const state = new BridgeState();
 function authorized(header: string | undefined): boolean {
   if (!header?.startsWith("Bearer ")) return false;
   const supplied = Buffer.from(header.slice(7));
@@ -31,6 +33,7 @@ server.on("upgrade", (req, socket, head) => {
 });
 wss.on("connection", ws => {
   active = ws;
+  state.reset();
   ws.on("message", (raw, binary) => {
     if (binary) { ws.close(1003, "JSON only"); return; }
     let parsed: unknown;
@@ -38,10 +41,14 @@ wss.on("connection", ws => {
     const result = Message.safeParse(parsed);
     if (!result.success) { ws.close(1008, "Invalid protocol message"); return; }
     const message = result.data;
-    if (message.type === "ack" || message.type === "error") return;
-    // Validation acknowledgement only; no Discord state mutation yet.
-    ws.send(JSON.stringify({ v: 1, type: "ack", seq: message.seq, acknowledgedSeq: message.seq }));
+    try {
+      state.apply(message);
+      ws.send(JSON.stringify({ v: 1, type: "ack", seq: message.seq, acknowledgedSeq: message.seq }));
+      console.log(`Applied ${message.type}; groups=${state.view().groups.length} members=${state.view().members.length}`);
+    } catch (error) {
+      ws.send(JSON.stringify({ v: 1, type: "error", seq: message.seq, message: error instanceof Error ? error.message : "Invalid state transition" }));
+    }
   });
-  ws.on("close", () => { if (active === ws) active = undefined; });
+  ws.on("close", () => { if (active === ws) { active = undefined; state.reset(); } });
 });
 server.listen(port, host, () => console.log(`Control listener ws://${host}:${port} (foundation only)`));
