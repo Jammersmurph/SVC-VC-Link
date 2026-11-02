@@ -42,6 +42,8 @@ public final class DiscordBotManager implements AutoCloseable {
         if (maxBots < 1 || maxBots > 30) throw new IllegalArgumentException("maxBots must be 1–30");
         List<String> selected = List.copyOf(tokens.subList(0, Math.min(tokens.size(), maxBots)));
         return CompletableFuture.supplyAsync(() -> {
+            // Fail before gateway login if the packaged JNI library cannot load.
+            NativeDaveFactory.ensureAvailable();
             int started = 0;
             for (int slot = 0; slot < selected.size(); slot++) {
                 String token = selected.get(slot);
@@ -64,7 +66,8 @@ public final class DiscordBotManager implements AutoCloseable {
                 } catch (Exception exception) {
                     // Never include exception messages here; third-party messages may include secrets.
                     synchronized (clients) { clients.add(null); }
-                    System.err.println("[SVC-DVC-Link] Discord bot gateway initialization failed for token slot " + (started + 1));
+                    System.err.println("[SVC-DVC-Link] Discord bot gateway initialization failed for token slot " + (slot + 1)
+                            + " (" + exception.getClass().getSimpleName() + ")");
                 }
             }
             return started;

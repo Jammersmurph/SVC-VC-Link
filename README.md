@@ -33,6 +33,8 @@ gradle build
 ```
 
 The mod artifact is produced under `minecraft/build/libs/`.
+The build also checks the packaged runtime and loads its native libraries;
+see [packaging and server verification](docs/PACKAGING.md).
 
 ## First test plan
 

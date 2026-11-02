@@ -13,6 +13,23 @@ repositories {
     maven { url = 'https://m2.dv8tion.net/releases' }
     maven { url = 'https://maven.lavalink.dev/releases' }
 }
+
+// libdave's API and JNI implementation share packages. They must be one JPMS
+// module, not separate NeoForge Jar-in-Jar libraries. Do not relocate JNI names.
+configurations {
+    daveBundle { transitive = false }
+}
+def mergedDave = tasks.register('mergedDave', Jar) {
+    archiveFileName = 'svcdvc-libdave-0.2.0.jar'
+    destinationDirectory = layout.buildDirectory.dir('generated/libdave')
+    from({ configurations.daveBundle.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF'
+    }
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    manifest.attributes('Automatic-Module-Name': 'org.createvc.libdave', 'FMLModType': 'LIBRARY')
+}
 dependencies {
     compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.0'
     jarJar(implementation('net.dv8tion:JDA:6.7.0') {
@@ -27,23 +44,35 @@ dependencies {
     }
     // Minecraft 1.21.1 does not load ordinary libraries from the classpath automatically.
     additionalRuntimeClasspath 'net.dv8tion:JDA:6.7.0'
-    // impl-jni already exports libdave API packages; embedding api separately causes
-    // a Java module split-package conflict at NeoForge startup.
-    // Java 21-compatible JNI implementation of Discord's mandatory DAVE voice encryption.
-    jarJar(implementation('moe.kyokobot.libdave:adapter-jda:0.2.0') {
-        exclude group: 'moe.kyokobot.libdave', module: 'api'
+    ['api', 'adapter-jda', 'impl-jni', 'natives-linux-x86-64', 'natives-win-x86-64', 'natives-darwin'].each {
+        daveBundle "moe.kyokobot.libdave:${it}:0.2.0"
+    }
+    implementation files(mergedDave)
+    jarJar files(mergedDave)
+    additionalRuntimeClasspath files(mergedDave)
+    // Required by DaveNativeBindings; daveBundle intentionally has no transitives.
+    jarJar(implementation('dev.arbjerg:lava-common:1.5.4') {
+        exclude group: 'org.slf4j', module: 'slf4j-api'
     })
-    jarJar(implementation('moe.kyokobot.libdave:impl-jni:0.2.0') {
-        exclude group: 'moe.kyokobot.libdave', module: 'api'
-    })
-    jarJar(implementation('moe.kyokobot.libdave:natives-linux-x86-64:0.2.0'))
-    jarJar(implementation('moe.kyokobot.libdave:natives-win-x86-64:0.2.0'))
-    jarJar(implementation('moe.kyokobot.libdave:natives-darwin:0.2.0'))
-    additionalRuntimeClasspath 'moe.kyokobot.libdave:adapter-jda:0.2.0'
-    additionalRuntimeClasspath 'moe.kyokobot.libdave:impl-jni:0.2.0'
-    additionalRuntimeClasspath 'moe.kyokobot.libdave:natives-linux-x86-64:0.2.0'
-    additionalRuntimeClasspath 'moe.kyokobot.libdave:natives-win-x86-64:0.2.0'
-    additionalRuntimeClasspath 'moe.kyokobot.libdave:natives-darwin:0.2.0'
+    additionalRuntimeClasspath 'dev.arbjerg:lava-common:1.5.4'
+    // ModDevGradle Jar-in-Jar embeds direct declarations only, not JDA's runtime
+    // graph. These versions come from JDA 6.7.0's resolved runtime dependencies.
+    // Minecraft supplies SLF4J, Gson, JNA and commons-io; never bundle those again.
+    [
+            'com.neovisionaries:nv-websocket-client:2.14',
+            'com.squareup.okhttp3:okhttp-jvm:5.5.0',
+            'com.squareup.okio:okio-jvm:3.18.1',
+            'org.jetbrains.kotlin:kotlin-stdlib:2.2.21',
+            'club.minnced:opus-java-api:1.1.1',
+            'club.minnced:opus-java-natives:1.1.1',
+            'org.apache.commons:commons-collections4:4.6.0',
+            'net.sf.trove4j:core:3.1.0',
+            'com.fasterxml.jackson.core:jackson-core:2.22.2',
+            'com.fasterxml.jackson.core:jackson-databind:2.22.2',
+            'com.fasterxml.jackson.core:jackson-annotations:2.22',
+            'com.google.crypto.tink:tink:1.18.0',
+            'com.google.protobuf:protobuf-java:4.28.2'
+    ].each { coordinate -> jarJar(coordinate) { transitive = false } }
 }
 dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
@@ -56,32 +85,86 @@ test {
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 
- 
 // Fail CI before publishing a broken release: verify the actual nested JAR contents,
 // not merely Gradle's resolved dependency graph.
 tasks.register('verifyBundledDave') {
-    dependsOn tasks.named('jarJar')
+    dependsOn tasks.named('jar')
     doLast {
         def output = tasks.named('jar').get().archiveFile.get().asFile
         def zip = new java.util.zip.ZipFile(output)
         try {
             def nested = zip.entries().findAll { !it.directory && it.name.endsWith('.jar') && it.name.startsWith('META-INF/jarjar/') }
-            def apiFound = false
+            def classes = [:]
+            def packages = [:]
+            def resources = [] as Set
+            def inspect = { String owner, java.util.zip.ZipFile archive ->
+                archive.entries().findAll { !it.directory }.each { item ->
+                    resources.add(item.name)
+                    if (item.name.endsWith('.class') && item.name != 'module-info.class' && !item.name.startsWith('META-INF/')) {
+                        if (classes.put(item.name, owner) != null) {
+                            throw new GradleException("Duplicate bundled class: ${item.name}")
+                        }
+                        def pkg = item.name.contains('/') ? item.name.substring(0, item.name.lastIndexOf('/')) : ''
+                        def previous = packages.put(pkg, owner)
+                        if (previous != null && previous != owner) {
+                            throw new GradleException("Split package ${pkg}: ${previous} and ${owner}")
+                        }
+                    }
+                }
+            }
+            inspect(output.name, zip)
             nested.each { entry ->
                 def tmp = File.createTempFile('svcdvc-nested-', '.jar')
                 try {
                     tmp.bytes = zip.getInputStream(entry).bytes
                     def inner = new java.util.zip.ZipFile(tmp)
                     try {
-                        if (inner.getEntry('moe/kyokobot/libdave/DaveFactory.class') != null) apiFound = true
+                        inspect(entry.name, inner)
                     } finally { inner.close() }
                 } finally { tmp.delete() }
             }
-            if (!apiFound) {
-                logger.lifecycle('Embedded libraries: ' + nested.collect { it.name })
-                throw new GradleException('Released JAR is missing moe/kyokobot/libdave/DaveFactory.class in META-INF/jarjar')
+            def required = [
+                    'moe/kyokobot/libdave/DaveFactory.class',
+                    'moe/kyokobot/libdave/NativeDaveFactory.class',
+                    'moe/kyokobot/libdave/jda/LDJDADaveSessionFactory.class',
+                    'moe/kyokobot/libdave/natives/DaveNativeBindings.class',
+                    'com/sedmelluq/lava/common/natives/NativeLibraryLoader.class',
+                    'net/dv8tion/jda/api/JDABuilder.class',
+                    'com/neovisionaries/ws/client/WebSocketFactory.class',
+                    'okhttp3/OkHttpClient.class',
+                    'okio/Buffer.class',
+                    'kotlin/jvm/internal/Intrinsics.class',
+                    'club/minnced/opus/util/OpusLibrary.class',
+                    'org/apache/commons/collections4/map/CaseInsensitiveMap.class',
+                    'gnu/trove/map/TLongObjectMap.class',
+                    'com/fasterxml/jackson/core/JsonFactory.class',
+                    'com/fasterxml/jackson/databind/ObjectMapper.class',
+                    'com/fasterxml/jackson/annotation/JsonProperty.class',
+                    'com/google/crypto/tink/subtle/XChaCha20Poly1305.class',
+                    'com/google/protobuf/MessageLite.class',
+                    'natives/linux-x86-64/libdave-jvm.so',
+                    'natives/win-x86-64/dave-jvm.dll',
+                    'natives/darwin/libdave-jvm.dylib'
+            ]
+            required.each {
+                if (!resources.contains(it)) throw new GradleException("Released JAR is missing ${it}")
             }
+            logger.lifecycle('Verified bundled DAVE classes, native resources and package uniqueness')
         } finally { zip.close() }
     }
 }
-tasks.named('build') { dependsOn tasks.named('verifyBundledDave') }
+// An ordinary unit test's runtimeClasspath can hide missing Jar-in-Jar libraries.
+// This probe extracts the released JAR and adds only libraries supplied by Minecraft.
+tasks.register('verifyPackagedRuntime', JavaExec) {
+    dependsOn tasks.named('jar'), tasks.named('verifyBundledDave')
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
+    mainClass = file('src/packagingTest/java/PackagedRuntimeProbe.java').absolutePath
+    doFirst {
+        def platformGroups = ['org.slf4j', 'commons-io', 'net.java.dev.jna', 'io.netty', 'com.google.code.gson']
+        def platform = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.findAll {
+            it.moduleVersion.id.group in platformGroups
+        }.collect { it.file.absolutePath }
+        args = [tasks.named('jar').get().archiveFile.get().asFile.absolutePath] + platform
+    }
+}
+tasks.named('build') { dependsOn tasks.named('verifyPackagedRuntime') }
