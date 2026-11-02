@@ -48,6 +48,22 @@ public final class DiscordBotManager implements AutoCloseable {
         }, executor);
     }
 
+    /** READY means the Discord gateway completed authentication and initial synchronization. */
+    public int readyClients() {
+        synchronized (clients) {
+            return (int) clients.stream().filter(client -> client.getStatus() == JDA.Status.CONNECTED).count();
+        }
+    }
+
+    /** Count READY clients that can see the configured guild, without making any changes. */
+    public int guildVisibleClients(String guildId) {
+        if (guildId == null || !guildId.matches("[0-9]{17,20}")) return 0;
+        synchronized (clients) {
+            return (int) clients.stream().filter(client ->
+                    client.getStatus() == JDA.Status.CONNECTED && client.getGuildById(guildId) != null).count();
+        }
+    }
+
     public int connectedClients() {
         synchronized (clients) { return clients.size(); }
     }
