@@ -49,3 +49,30 @@ test {
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+
+ 
+// Fail CI before publishing a broken release: verify the actual nested JAR contents,
+// not merely Gradle's resolved dependency graph.
+tasks.register('verifyBundledDave') {
+    dependsOn tasks.named('jar')
+    doLast {
+        def output = tasks.named('jar').get().archiveFile.get().asFile
+        def zip = new java.util.zip.ZipFile(output)
+        try {
+            def nested = zip.entries().findAll { !it.directory && it.name.endsWith('.jar') && it.name.startsWith('META-INF/jarjar/') }
+            def apiFound = false
+            nested.each { entry ->
+                def tmp = File.createTempFile('svcdvc-nested-', '.jar')
+                try {
+                    tmp.bytes = zip.getInputStream(entry).bytes
+                    def inner = new java.util.zip.ZipFile(tmp)
+                    try {
+                        if (inner.getEntry('moe/kyokobot/libdave/DaveFactory.class') != null) apiFound = true
+                    } finally { inner.close() }
+                } finally { tmp.delete() }
+            }
+            if (!apiFound) throw new GradleException('Released JAR is missing moe/kyokobot/libdave/DaveFactory.class in META-INF/jarjar')
+        } finally { zip.close() }
+    }
+}
+tasks.named('build') { dependsOn tasks.named('verifyBundledDave') }
