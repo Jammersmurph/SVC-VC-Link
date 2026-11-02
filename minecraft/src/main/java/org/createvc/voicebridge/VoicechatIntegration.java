@@ -12,6 +12,7 @@ import de.maxhenkel.voicechat.api.events.JoinGroupEvent;
 import de.maxhenkel.voicechat.api.events.LeaveGroupEvent;
 import de.maxhenkel.voicechat.api.events.MicrophonePacketEvent;
 import de.maxhenkel.voicechat.api.events.PlayerDisconnectedEvent;
+import de.maxhenkel.voicechat.api.events.PlayerConnectedEvent;
 import de.maxhenkel.voicechat.api.events.VoicechatServerStoppedEvent;
 import de.maxhenkel.voicechat.api.events.VoicechatServerStartedEvent;
 
@@ -35,6 +36,11 @@ public final class VoicechatIntegration implements VoicechatPlugin {
     private static volatile java.util.function.Predicate<UUID> groupRetention = id -> false;
     private static final java.util.Set<UUID> DISCORD_HELD_GROUPS = ConcurrentHashMap.newKeySet();
     private static volatile VoicechatServerApi activeApi;
+    private static volatile Consumer<UUID> playerConnectionListener = ignored -> {};
+
+    public static void setPlayerConnectionListener(Consumer<UUID> listener) {
+        playerConnectionListener = listener == null ? ignored -> {} : listener;
+    }
     private static volatile java.util.function.Function<Group, Boolean> persistenceAdapter = SvcGroupPersistence::promote;
 
     static void setPersistenceAdapter(java.util.function.Function<Group, Boolean> adapter) {
@@ -141,6 +147,11 @@ public final class VoicechatIntegration implements VoicechatPlugin {
                 GROUPS.remove(oldGroup);
             }
             notifyMembershipChanged();
+        });
+        registration.registerEvent(PlayerConnectedEvent.class, event -> {
+            if (event.getConnection() != null && event.getConnection().getPlayer() != null) {
+                playerConnectionListener.accept(event.getConnection().getPlayer().getUuid());
+            }
         });
         registration.registerEvent(VoicechatServerStoppedEvent.class, event -> {
             PLAYER_GROUPS.clear();

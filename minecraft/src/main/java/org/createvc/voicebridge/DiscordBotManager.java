@@ -266,6 +266,28 @@ public final class DiscordBotManager implements AutoCloseable {
         return DiscordChannelManager.hasHumanParticipants(guild.getVoiceChannelById(channelId));
     }
 
+    /** Cached voice states only. Empty Optional means unavailable, not an empty call. */
+    public java.util.Optional<java.util.Map<java.util.UUID, List<DiscordPresenceTracker.Participant>>> participantsForGroups(
+            String guildId, java.util.Map<java.util.UUID, String> channels) {
+        Guild guild = coordinatorGuild(guildId);
+        // isLoaded() requires a complete guild member cache. VOICE caching is
+        // intentional here; a connected coordinator already establishes readiness.
+        if (guild == null) return java.util.Optional.empty();
+        return java.util.Optional.of(cachedParticipants(guild, channels));
+    }
+
+    static java.util.Map<java.util.UUID, List<DiscordPresenceTracker.Participant>> cachedParticipants(
+            Guild guild, java.util.Map<java.util.UUID, String> channels) {
+        java.util.Map<java.util.UUID, List<DiscordPresenceTracker.Participant>> result = new java.util.HashMap<>();
+        channels.forEach((groupId, channelId) -> {
+            VoiceChannel channel = guild.getVoiceChannelById(channelId);
+            result.put(groupId, channel == null ? List.of() : channel.getMembers().stream()
+                    .filter(member -> !member.getUser().isBot())
+                    .map(member -> new DiscordPresenceTracker.Participant(member.getId(), member.getEffectiveName())).toList());
+        });
+        return java.util.Map.copyOf(result);
+    }
+
     public int connectedClients() {
         synchronized (clients) { return (int) clients.stream().filter(java.util.Objects::nonNull).count(); }
     }

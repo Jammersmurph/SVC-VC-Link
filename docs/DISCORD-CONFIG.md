@@ -97,9 +97,49 @@ pool changes take effect without a Minecraft restart.
   across a Minecraft restart.
 
 Two-way audio, matching group names, player nicknames and Discord-only group
-retention have passed real-server tests. Player avatars and Discord presence
-indicators in Minecraft remain ongoing work. Test only in a disposable guild.
+retention have passed real-server tests, as have native SVC group-list entries
+for human Discord participants. Custom avatars, native speaking rings and
+per-person volume control remain ongoing work. Test only in a disposable guild.
 
 ## Build and restart expectations
 
 A change to the mod JAR requires restarting the Minecraft server. Editing the local JSON token/config file can be applied with `/svcdvc reload`.
+
+## Server-only Discord presence
+
+Players in an SVC group can run `/svcdvc participants` without operator
+permission. It lists human Discord participants in **their own group's** mapped
+voice channel, including recent speakers. There is no command argument for
+viewing another group's roster. All administrative commands remain level 3.
+
+The server also sends group-local chat notices when Discord humans join/leave,
+and refreshes an action-bar roster/speaking indicator once per second. Bots are
+excluded. Names are sanitized before display; unavailable gateways are reported
+as unavailable rather than treated as everyone leaving. Speaking indicators
+expire after one second without audible speech.
+
+Operators can toggle these without a restart:
+
+```text
+/svcdvc config presenceMessages false
+/svcdvc config presenceActionBar false
+/svcdvc config presenceGroupList true
+```
+
+The corresponding server-config keys are `discordPresenceMessages`,
+`discordPresenceActionBar`, and `discordPresenceGroupList` (all default true).
+Disable the action bar if another mod uses the same display area.
+
+The experimental native-list adapter sends SVC's existing player-state packets
+to members of the matching group. Human Discord participants appear as
+`[Discord] Name` with a default Minecraft head in the normal SVC group list.
+They are client-only voice-chat entries, not Minecraft players: no entities,
+tab-list entries, player slots, or additional client mods are involved. Names
+are removed when users leave or a Minecraft recipient changes group. Only the
+recipient's own group roster is sent, and synthetic IDs cannot overwrite online
+Minecraft player IDs.
+
+This adapter targets the SVC 2.6.27 protocol and has passed a live client test. Audio
+currently remains mixed by group, so individual native volume sliders/talking
+outlines are **not yet wired to the virtual entries**. Those need separate
+per-user audio routing. Text presence remains an optional fallback.

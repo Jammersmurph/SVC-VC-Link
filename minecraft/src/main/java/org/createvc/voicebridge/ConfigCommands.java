@@ -16,7 +16,8 @@ public final class ConfigCommands {
     public static LiteralArgumentBuilder<CommandSourceStack> create(BooleanSupplier reload) {
         var command = Commands.literal("config").executes(context -> {
             context.getSource().sendSuccess(() -> Component.literal(
-                    "Config: /svcdvc config show | guild <id> | category <id> | enabled <true|false> | maxBots <1–30>. "
+                    "Config: /svcdvc config show | guild <id> | category <id> | enabled <true|false> | maxBots <1–30> "
+                            + "| presenceMessages <true|false> | presenceActionBar <true|false> | presenceGroupList <true|false>. "
                             + "Disable the bridge before changing destinations. Tokens are never shown."), false);
             return 1;
         });
@@ -26,7 +27,10 @@ public final class ConfigCommands {
                 context.getSource().sendSuccess(() -> Component.literal("Discord guild=" + data.guildId
                         + "; category=" + data.categoryId + "; enabled=" + BridgeConfig.ENABLED.get()
                         + "; maxBots=" + BridgeConfig.MAX_IDENTITIES.get() + "; configured bots=" + data.botTokens.size()
-                        + "; owned channels=" + data.channelMappings.size()), false);
+                        + "; owned channels=" + data.channelMappings.size()
+                        + "; presenceMessages=" + BridgeConfig.PRESENCE_MESSAGES.get()
+                        + "; presenceActionBar=" + BridgeConfig.PRESENCE_ACTION_BAR.get()
+                        + "; presenceGroupList=" + BridgeConfig.PRESENCE_GROUP_LIST.get()), false);
                 return 1;
             } catch (IOException exception) { return failure(context.getSource(), "Cannot read Discord configuration; contents hidden."); }
         }));
@@ -90,6 +94,27 @@ public final class ConfigCommands {
                             + (applied ? "Gateway update requested." : "Gateway update failed; check logs.")), false);
                     return applied ? 1 : 0;
                 })));
+        for (String setting : new String[]{"presenceMessages", "presenceActionBar", "presenceGroupList"}) {
+            command.then(Commands.literal(setting).then(Commands.argument("value", BoolArgumentType.bool())
+                    .executes(context -> {
+                        var option = switch (setting) {
+                            case "presenceMessages" -> BridgeConfig.PRESENCE_MESSAGES;
+                            case "presenceActionBar" -> BridgeConfig.PRESENCE_ACTION_BAR;
+                            default -> BridgeConfig.PRESENCE_GROUP_LIST;
+                        };
+                        boolean value = BoolArgumentType.getBool(context, "value");
+                        boolean previous = option.get();
+                        try {
+                            option.set(value);
+                            BridgeConfig.SPEC.save();
+                        } catch (RuntimeException exception) {
+                            option.set(previous);
+                            return failure(context.getSource(), "Could not save presence settings; check file permissions.");
+                        }
+                        context.getSource().sendSuccess(() -> Component.literal(setting + "=" + value + " saved; no restart needed."), false);
+                        return 1;
+                    })));
+        }
         return command;
     }
 

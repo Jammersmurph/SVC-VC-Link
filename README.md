@@ -2,6 +2,10 @@
 
 Minecraft-first bridge between **Simple Voice Chat** and Discord for Minecraft 1.21.1 / NeoForge 21.1.x.
 
+**Beta:** [0.1.0 Beta 1](https://github.com/Jammersmurph/SVC-DVC-Link/releases/tag/v0.1.0-beta.1).
+Server-side installation only: Simple Voice Chat plus this mod. No separate
+service or companion client mod is required.
+
 ## Current development status
 
 The `dev` branch contains an experimental NeoForge mod foundation with:
@@ -16,17 +20,22 @@ The `dev` branch contains an experimental NeoForge mod foundation with:
 - SVC and Discord group retention while human Discord participants remain in the call.
 - Unit tests for identity leasing and channel lifecycle planning.
 - Operator bot/configuration commands, including clickable Discord invite links.
+- Human Discord participants shown as `[Discord] Name` entries in SVC's normal group list.
+- Optional group-local chat/action-bar presence and `/svcdvc participants` for players.
 
 **Verified on the test server:** creating an SVC group creates a Discord voice
 channel, speech works in both directions, Discord channel names match SVC group
 names, and bots adopt player nicknames after Change Nickname permission is granted.
 Groups stay available in Minecraft after Minecraft members leave if a human
-remains in Discord. Group creation is tracked separately from joining an existing
-group, as required by the SVC API.
+remains in Discord. Human Discord participants also appear in the normal SVC
+group-member screen on an unmodified SVC client. Group creation is tracked
+separately from joining an existing group, as required by the SVC API.
 
-**Not implemented yet:** player avatars and Discord participant indicators in
-Minecraft. Retention is for the current server session; non-persistent SVC groups
-are not reconstructed across restarts. Test only in a disposable Discord guild.
+**Beta limitations:** default heads only; native speaking rings and per-person
+volume sliders are not yet connected to Discord participants because inbound
+audio is still mixed by group. Retention is for the current server session;
+non-persistent SVC groups are not reconstructed across restarts. Test only in a
+disposable Discord guild. See [beta notes](docs/BETA.md).
 
 ## Runtime and build
 
