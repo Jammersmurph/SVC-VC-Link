@@ -7,12 +7,14 @@ Minecraft-first bridge between **Simple Voice Chat** and Discord for Minecraft 1
 The `dev` branch contains an experimental NeoForge mod foundation with:
 - Simple Voice Chat group join/leave observation.
 - Local Discord bot token and account-link configuration.
-- JDA gateway startup and readiness diagnostics.
-- Administrator-triggered private Discord voice-channel synchronization (`/svcdvc sync`).
+- JDA 6.7.0 gateway startup with DAVE voice encryption (Java 21-compatible JNI implementation).
+- Automatic Discord voice-channel synchronization when SVC group membership changes, with `/svcdvc sync` retained for repair.
 - Persistent mappings for channels owned by the mod.
+- One Discord bot identity per online Minecraft player, with each bot joining its player's SVC group channel.
+- One-way Minecraft-to-Discord voice forwarding using the player's existing Opus frames and a bounded low-latency queue.
 - Unit tests for identity leasing and channel lifecycle planning.
 
-**Not implemented yet:** Discord voice connections for the individual player bots, bidirectional audio transport, automatic event-driven channel sync, profile/avatar updates, and Discord participants displayed in the Minecraft SVC UI. Channel synchronization is experimental and event-driven; `/svcdvc sync` is also available for manual repair. Test only in a disposable Discord guild.
+**Not implemented yet:** Discord-to-Minecraft audio, profile/avatar updates, and Discord participants displayed in the Minecraft SVC UI. Minecraft-to-Discord audio and channel synchronization remain experimental; test only in a disposable Discord guild.
 
 ## Runtime and build
 
@@ -20,7 +22,8 @@ The `dev` branch contains an experimental NeoForge mod foundation with:
 - Minecraft 1.21.1
 - NeoForge 21.1.256
 - Simple Voice Chat API 2.6.x (server mod required)
-- JDA 5.3.0, packaged with NeoForge Jar-in-Jar
+- JDA 6.7.0, packaged with NeoForge Jar-in-Jar
+- libdave-jvm 0.2.0 JNI adapter and platform native libraries for Discord's required DAVE encryption
 
 Build from the repository's Minecraft project:
 
@@ -39,9 +42,9 @@ The mod artifact is produced under `minecraft/build/libs/`.
 4. Configure one test bot token, the test guild ID, and the ID of the category where generated voice channels should live. Enable the bot's Server Members Intent in the Discord Developer Portal.
 5. Grant the bot Manage Channels, Manage Permissions, and View Channels in the test guild.
 6. Configure the NeoForge server option `enabled = true`, restart, and check `/svcdvc status`.
-7. Add a verified Minecraft UUID -> Discord user ID mapping to `playerLinks`.
-8. Join an SVC group with that Minecraft account and run `/svcdvc sync`.
-9. Verify the channel is visible only to the linked Discord account and bot, then leave the group and run sync again to verify cleanup.
+7. Join an SVC group with a Minecraft account. The mod should automatically create the corresponding Discord voice channel and connect that player's assigned bot identity.
+8. Speak in Minecraft and verify that the player's bot transmits the audio in the corresponding Discord channel.
+9. Move to another SVC group and verify that the bot moves to the corresponding Discord channel; leave the group and verify the bot disconnects and the unused channel is cleaned up.
 
 Do not use production Discord tokens or the live CreateVC guild during this first test.
 
@@ -49,7 +52,7 @@ Do not use production Discord tokens or the live CreateVC guild during this firs
 
 The bot tokens live in `config/svcdvclink-discord.json` on the Minecraft server and must never be committed or sent to clients. The mod attempts owner-only POSIX file permissions. See [Discord configuration](docs/DISCORD-CONFIG.md).
 
-Private channel access is granted only to explicit `playerLinks` entries. Never manually add channel mappings for channels the mod does not own. SVC group passwords are never copied into Discord or stored by this mod.
+Human Discord channel access inherits from the configured category. Bot identity overrides are managed automatically. Never manually add channel mappings for channels the mod does not own. SVC group passwords are never copied into Discord or stored by this mod.
 
 ## Project layout
 
