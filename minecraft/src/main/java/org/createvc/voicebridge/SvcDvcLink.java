@@ -90,7 +90,9 @@ public final class SvcDvcLink {
                     context.getSource().sendSuccess(
                             () -> Component.literal("SVC-DVC-Link: " + count
                                     + " gateway instances initialized, " + ready + " ready, "
-                                    + inGuild + " seeing configured Discord guild; " + VoicechatIntegration.snapshot().size()
+                                    + inGuild + " seeing configured Discord guild, "
+                                    + (bots == null ? 0 : bots.voiceConnectedClients()) + " connected to Discord voice; "
+                                    + VoicechatIntegration.snapshot().size()
                                     + " Minecraft players tracked in SVC groups; "
                                     + groups.assignments().size() + " identity slots leased across "
                                     + groups.groupCount() + " groups; " + groups.unassignedPlayers()
