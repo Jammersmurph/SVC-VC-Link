@@ -44,6 +44,8 @@ The mod attempts owner-only file permissions on POSIX systems. Never commit this
 - Channel mappings are persisted so the mod can recover ownership and delete only channels it created.
 - On existing channels, permissions are reconciled from the currently assigned bot identities; no human Discord account linking or persisted member list is needed.
 - Bot gateway startup waits for each configured session to become ready before automatic provisioning begins. Membership changes received during an in-flight sync are reconciled again afterward.
+- After a group channel is reconciled, each assigned bot identity connects to that Discord voice channel. These connections are currently silent; no Minecraft or Discord audio is transmitted yet.
+- `/svcdvc status` includes the number of bot accounts currently connected to Discord voice.
 
 This is still **not a complete voice bridge**. Individual bot voice connections, audio transport in either direction, profile/avatar updates, and showing Discord participants in Minecraft are not implemented yet. Test only in a disposable Discord guild.
 
