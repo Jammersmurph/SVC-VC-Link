@@ -40,6 +40,26 @@ public final class SvcDvcLink {
                                     : "SVC-DVC-Link reload failed; check server logs."), false);
                     return ok ? Command.SINGLE_SUCCESS : 0;
                 }))
+                .then(Commands.literal("sync").executes(context -> {
+                    try {
+                        DiscordTokenConfig.Data data = DiscordTokenConfig.load();
+                        var guild = bots == null ? null : bots.coordinatorGuild(data.guildId);
+                        if (guild == null) {
+                            context.getSource().sendFailure(Component.literal("No ready Discord bot can access the configured guild."));
+                            return 0;
+                        }
+                        DiscordGroupSynchronizer.synchronize(guild, data, VoicechatIntegration.snapshot(), result ->
+                                System.out.println("[SVC-DVC-Link] Group sync: created=" + result.created()
+                                        + ", deleted=" + result.deleted() + ", skipped=" + result.skipped()
+                                        + ", failed=" + result.failed()));
+                        context.getSource().sendSuccess(() -> Component.literal(
+                                "Discord group synchronization started. Results will be written to the server log."), false);
+                        return Command.SINGLE_SUCCESS;
+                    } catch (IOException | IllegalStateException exception) {
+                        context.getSource().sendFailure(Component.literal("Unable to start Discord group synchronization; check server logs."));
+                        return 0;
+                    }
+                }))
                 .then(Commands.literal("status").executes(context -> {
                     int count = bots == null ? 0 : bots.connectedClients();
                     GroupIdentityCoordinator.Snapshot groups = identitySnapshot();
