@@ -40,7 +40,9 @@ The gateway manager reports the number of JDA instances it initialized; that num
 ## Live admin commands
 
 - `/svcdvc reload` — re-read the JSON secrets file and restart gateway sessions; malformed JSON retains the existing sessions.
-- `/svcdvc status` — show how many gateway instances have been initialized (not how many have authenticated).
+- `/svcdvc status` — show gateway initialization/readiness, guild visibility, and tracked group/identity counts.
+- `/svcdvc groups` — list observed SVC groups and their member counts and privacy metadata (operator-only).
+- `/svcdvc sync` — manually create/remove private Discord voice channels for linked active group members.
 
 Commands require operator permission level 3. A core mod JAR update still requires a Minecraft restart; these commands only reload configuration and Discord gateway sessions. The existing NeoForge `enabled` server config must be enabled for bot connections.
 
