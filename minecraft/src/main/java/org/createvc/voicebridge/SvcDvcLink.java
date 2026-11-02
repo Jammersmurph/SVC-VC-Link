@@ -19,6 +19,7 @@ public final class SvcDvcLink {
     public static final String MOD_ID = "svcdvclink";
     private DiscordBotManager bots;
     private GroupIdentityCoordinator identities;
+    private final GroupChannelPlanner channelPlanner = new GroupChannelPlanner();
     private String activeGuildId = "";
 
     public SvcDvcLink(ModContainer container) {
@@ -44,6 +45,7 @@ public final class SvcDvcLink {
                     GroupIdentityCoordinator.Snapshot groups = identitySnapshot();
                     int ready = bots == null ? 0 : bots.readyClients();
                     int inGuild = bots == null ? 0 : bots.guildVisibleClients(activeGuildId);
+                    GroupChannelPlanner.Plan channels = channelPlanner.plan(VoicechatIntegration.snapshot());
                     context.getSource().sendSuccess(
                             () -> Component.literal("SVC-DVC-Link: " + count
                                     + " gateway instances initialized, " + ready + " ready, "
@@ -51,7 +53,8 @@ public final class SvcDvcLink {
                                     + " Minecraft players tracked in SVC groups; "
                                     + groups.assignments().size() + " identity slots leased across "
                                     + groups.groupCount() + " groups; " + groups.unassignedPlayers()
-                                    + " awaiting capacity (not a voice/ready count)."), false);
+                                    + " awaiting capacity; " + channels.create().size()
+                                    + " voice channels pending provisioning (no channels created yet)."), false);
                     return Command.SINGLE_SUCCESS;
                 })));
     }
@@ -87,6 +90,7 @@ public final class SvcDvcLink {
         }
         if (bots != null) bots.close();
         bots = null;
+        channelPlanner.clear();
         if (identities != null) identities.clear();
         identities = new GroupIdentityCoordinator(BridgeConfig.MAX_IDENTITIES.get());
         if (data.botTokens.isEmpty()) {
@@ -105,6 +109,7 @@ public final class SvcDvcLink {
 
     private synchronized void onServerStopping(ServerStoppingEvent event) {
         if (bots != null) { bots.close(); bots = null; }
+        channelPlanner.clear();
         if (identities != null) { identities.clear(); identities = null; }
     }
 }
