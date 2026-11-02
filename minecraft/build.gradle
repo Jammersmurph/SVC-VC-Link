@@ -54,9 +54,9 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 // Fail CI before publishing a broken release: verify the actual nested JAR contents,
 // not merely Gradle's resolved dependency graph.
 tasks.register('verifyBundledDave') {
-    dependsOn tasks.named('jar')
+    dependsOn tasks.named('jarJar')
     doLast {
-        def output = tasks.named('jar').get().archiveFile.get().asFile
+        def output = tasks.named('jarJar').get().archiveFile.get().asFile
         def zip = new java.util.zip.ZipFile(output)
         try {
             def nested = zip.entries().findAll { !it.directory && it.name.endsWith('.jar') && it.name.startsWith('META-INF/jarjar/') }
