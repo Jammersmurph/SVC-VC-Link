@@ -34,6 +34,8 @@ public final class DiscordTokenConfig {
         public List<String> botTokens = new ArrayList<>();
         /** Explicit account links: Minecraft UUID string -> Discord user snowflake. */
         public Map<String, String> playerLinks = new HashMap<>();
+        /** SVC group UUID -> Discord voice channel snowflake, persisted for cleanup/recovery. */
+        public Map<String, String> channelMappings = new HashMap<>();
     }
 
     public static Path path() {
@@ -63,7 +65,7 @@ public final class DiscordTokenConfig {
         } catch (JsonParseException exception) {
             throw new IOException("Invalid Discord token config JSON (contents hidden)", exception);
         }
-        if (data == null || data.botTokens == null || data.guildId == null || data.playerLinks == null) {
+        if (data == null || data.botTokens == null || data.guildId == null || data.playerLinks == null || data.channelMappings == null) {
             throw new IOException("Discord token config must contain guildId and botTokens");
         }
         Set<String> unique = new HashSet<>();
@@ -88,6 +90,17 @@ public final class DiscordTokenConfig {
             validLinks.put(entry.getKey(), discordId);
         }
         data.playerLinks = Map.copyOf(validLinks);
+        Map<String, String> validChannels = new HashMap<>();
+        for (Map.Entry<String, String> entry : data.channelMappings.entrySet()) {
+            try { UUID.fromString(entry.getKey()); }
+            catch (IllegalArgumentException exception) { throw new IOException("Invalid SVC group UUID in channelMappings"); }
+            String channelId = entry.getValue();
+            if (channelId == null || !channelId.matches("[0-9]{17,20}")) {
+                throw new IOException("Invalid Discord channel ID in channelMappings");
+            }
+            validChannels.put(entry.getKey(), channelId);
+        }
+        data.channelMappings = Map.copyOf(validChannels);
         return data;
     }
 
