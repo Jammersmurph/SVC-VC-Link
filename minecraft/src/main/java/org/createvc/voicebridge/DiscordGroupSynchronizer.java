@@ -12,6 +12,7 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Explicit, administrator-triggered group/channel reconciliation.
@@ -19,12 +20,16 @@ import java.util.concurrent.atomic.AtomicInteger;
  */
 public final class DiscordGroupSynchronizer {
     public record Result(int created, int deleted, int skipped, int failed) {}
+    private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
     private DiscordGroupSynchronizer() {}
 
     public static void synchronize(Guild guild, DiscordTokenConfig.Data config,
                                    Map<UUID, UUID> playerGroups,
                                    java.util.function.Consumer<Result> completion) {
         if (guild == null) throw new IllegalStateException("No ready bot can access the configured Discord guild");
+        if (!RUNNING.compareAndSet(false, true)) {
+            throw new IllegalStateException("A Discord group synchronization is already running");
+        }
         Map<String, String> mappings = new HashMap<>(config.channelMappings);
         Map<UUID, List<String>> linkedByGroup = new HashMap<>();
         for (Map.Entry<UUID, UUID> member : playerGroups.entrySet()) {
@@ -36,8 +41,12 @@ public final class DiscordGroupSynchronizer {
         AtomicInteger skipped = new AtomicInteger(), failed = new AtomicInteger();
         AtomicInteger pending = new AtomicInteger(1);
         Runnable finishIfDone = () -> {
-            if (pending.decrementAndGet() == 0 && completion != null) {
-                completion.accept(new Result(created.get(), deleted.get(), skipped.get(), failed.get()));
+            if (pending.decrementAndGet() == 0) {
+                try {
+                    if (completion != null) completion.accept(new Result(created.get(), deleted.get(), skipped.get(), failed.get()));
+                } finally {
+                    RUNNING.set(false);
+                }
             }
         };
 
