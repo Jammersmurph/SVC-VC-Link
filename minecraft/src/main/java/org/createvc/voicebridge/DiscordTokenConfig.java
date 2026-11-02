@@ -10,6 +10,7 @@ import java.io.Reader;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
 import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -102,6 +103,32 @@ public final class DiscordTokenConfig {
         }
         data.channelMappings = Map.copyOf(validChannels);
         return data;
+    }
+
+    /** Persist non-secret channel mappings atomically while preserving local credentials. */
+    public static void saveChannelMappings(Map<String, String> mappings) throws IOException {
+        Data data = load();
+        Map<String, String> validated = new HashMap<>();
+        for (Map.Entry<String, String> entry : mappings.entrySet()) {
+            try { UUID.fromString(entry.getKey()); }
+            catch (IllegalArgumentException exception) { throw new IOException("Invalid SVC group UUID"); }
+            if (entry.getValue() == null || !entry.getValue().matches("[0-9]{17,20}")) {
+                throw new IOException("Invalid Discord channel ID");
+            }
+            validated.put(entry.getKey(), entry.getValue());
+        }
+        data.channelMappings = Map.copyOf(validated);
+        Path target = path();
+        Path temporary = Files.createTempFile(target.getParent(), "svcdvclink-", ".tmp");
+        try {
+            Files.writeString(temporary, GSON.toJson(data) + System.lineSeparator(), StandardCharsets.UTF_8);
+            restrictPermissions(temporary);
+            try { Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
+            catch (java.nio.file.AtomicMoveNotSupportedException exception) {
+                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+            }
+            restrictPermissions(target);
+        } finally { Files.deleteIfExists(temporary); }
     }
 
     private static void restrictPermissions(Path path) {
