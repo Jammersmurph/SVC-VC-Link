@@ -31,6 +31,7 @@ public final class DiscordGroupSynchronizer {
             throw new IllegalStateException("A Discord group synchronization is already running");
         }
         Map<String, String> mappings = new HashMap<>(config.channelMappings);
+        Map<String, List<String>> channelMembers = new HashMap<>(config.channelMembers);
         Map<UUID, List<String>> linkedByGroup = new HashMap<>();
         for (Map.Entry<UUID, UUID> member : playerGroups.entrySet()) {
             String discordId = config.playerLinks.get(member.getKey().toString());
@@ -62,8 +63,9 @@ public final class DiscordGroupSynchronizer {
             pending.incrementAndGet();
             DiscordChannelManager.deleteMappedChannel(guild, channelId, ignored -> {
                 synchronized (mappings) {
-                    mappings.remove(groupKey);
-                    persist(mappings, failed);
+                    String removedChannel = mappings.remove(groupKey);
+                    channelMembers.remove(removedChannel);
+                    persist(mappings, channelMembers, failed);
                 }
                 deleted.incrementAndGet();
                 finishIfDone.run();
@@ -73,15 +75,29 @@ public final class DiscordGroupSynchronizer {
         for (Map.Entry<UUID, List<String>> entry : linkedByGroup.entrySet()) {
             UUID groupId = entry.getKey();
             String key = groupId.toString();
-            if (mappings.containsKey(key)) continue;
             List<String> users = entry.getValue().stream().distinct().toList();
             if (users.isEmpty()) { skipped.incrementAndGet(); continue; }
+            if (mappings.containsKey(key)) {
+                String channelId = mappings.get(key);
+                List<String> previous = channelMembers.getOrDefault(channelId, List.of());
+                pending.incrementAndGet();
+                DiscordChannelManager.synchronizePrivateGroupMembers(guild, channelId, previous, users, () -> {
+                    synchronized (mappings) {
+                        channelMembers.put(channelId, users);
+                        persist(mappings, channelMembers, failed);
+                    }
+                    finishIfDone.run();
+                }, error -> { failed.incrementAndGet(); finishIfDone.run(); });
+                continue;
+            }
             pending.incrementAndGet();
             DiscordChannelManager.createPrivateGroupChannel(guild, groupId, users, channel -> {
                 synchronized (mappings) {
                     mappings.put(key, channel.getId());
-                    if (!persist(mappings, failed)) {
+                    channelMembers.put(channel.getId(), users);
+                    if (!persist(mappings, channelMembers, failed)) {
                         mappings.remove(key);
+                        channelMembers.remove(channel.getId());
                         DiscordChannelManager.deleteMappedChannel(guild, channel.getId(), ignored -> {}, error -> {});
                         finishIfDone.run();
                         return;
@@ -94,9 +110,9 @@ public final class DiscordGroupSynchronizer {
         finishIfDone.run();
     }
 
-    private static boolean persist(Map<String, String> mappings, AtomicInteger failed) {
+    private static boolean persist(Map<String, String> mappings, Map<String, List<String>> members, AtomicInteger failed) {
         try {
-            DiscordTokenConfig.saveChannelMappings(Map.copyOf(mappings));
+            DiscordTokenConfig.saveChannelState(Map.copyOf(mappings), Map.copyOf(members));
             return true;
         } catch (IOException exception) {
             failed.incrementAndGet();
