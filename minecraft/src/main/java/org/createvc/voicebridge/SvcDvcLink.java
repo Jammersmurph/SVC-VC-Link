@@ -40,6 +40,23 @@ public final class SvcDvcLink {
                                     : "SVC-DVC-Link reload failed; check server logs."), false);
                     return ok ? Command.SINGLE_SUCCESS : 0;
                 }))
+                .then(Commands.literal("groups").executes(context -> {
+                    var groups = VoicechatIntegration.groupSnapshot();
+                    var members = VoicechatIntegration.snapshot();
+                    context.getSource().sendSuccess(() -> Component.literal(
+                            "SVC groups detected: " + groups.size() + "; tracked players: " + members.size()), false);
+                    groups.values().stream()
+                            .sorted(java.util.Comparator.comparing(info -> info.id().toString()))
+                            .forEach(info -> {
+                                long count = members.values().stream().filter(info.id()::equals).count();
+                                String line = info.id() + " | " + info.name() + " | members=" + count
+                                        + " | passwordProtected=" + info.passwordProtected()
+                                        + " | hidden=" + info.hidden() + " | persistent=" + info.persistent()
+                                        + " | type=" + info.type();
+                                context.getSource().sendSuccess(() -> Component.literal(line), false);
+                            });
+                    return Command.SINGLE_SUCCESS;
+                }))
                 .then(Commands.literal("sync").executes(context -> {
                     try {
                         DiscordTokenConfig.Data data = DiscordTokenConfig.load();
