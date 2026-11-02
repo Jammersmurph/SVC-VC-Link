@@ -2,6 +2,7 @@ package org.createvc.voicebridge;
 
 import de.maxhenkel.voicechat.api.VoicechatServerApi;
 import de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel;
+import de.maxhenkel.voicechat.api.opus.OpusEncoder;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -11,14 +12,16 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * Receives mixed Discord group audio and relays it to the live SVC group members.
- * One bridge channel and Opus encoder are maintained per active Minecraft group.
+ * Receives mixed Discord group PCM and relays it to the live SVC group members.
+ * One static channel and mono Opus encoder are maintained per active Minecraft group.
  */
 public final class DiscordToMinecraftAudioBridge implements AutoCloseable {
     private static final class GroupAudio {
         private final StaticAudioChannel channel;
-        private GroupAudio(StaticAudioChannel channel) {
+        private final OpusEncoder encoder;
+        private GroupAudio(StaticAudioChannel channel, OpusEncoder encoder) {
             this.channel = channel;
+            this.encoder = encoder;
         }
     }
 
@@ -43,6 +46,7 @@ public final class DiscordToMinecraftAudioBridge implements AutoCloseable {
                 GroupAudio removed = groups.remove(oldGroup);
                 if (removed != null) {
                     removed.channel.clearTargets();
+                    removed.encoder.close();
                 }
             }
         }
@@ -54,11 +58,12 @@ public final class DiscordToMinecraftAudioBridge implements AutoCloseable {
                 StaticAudioChannel channel = api.createStaticAudioChannel(channelId);
                 if (channel == null) return null;
                 channel.setBypassGroupIsolation(true);
-                return new GroupAudio(channel);
+                return new GroupAudio(channel, api.createEncoder());
             });
             if (audio == null) return;
             synchronized (audio) {
                 audio.channel.clearTargets();
+                audio.encoder.close();
                 for (UUID playerId : playerIds) {
                     var connection = api.getConnectionOf(playerId);
                     if (connection != null && connection.isConnected()) audio.channel.addTarget(connection);
@@ -67,15 +72,32 @@ public final class DiscordToMinecraftAudioBridge implements AutoCloseable {
         });
     }
 
-    /** Forward a Discord Opus frame directly; both platforms use 48 kHz Opus packets. */
-    public void acceptOpus(UUID groupId, byte[] opusFrame) {
-        if (groupId == null || opusFrame == null || opusFrame.length == 0) return;
+    /** Downmix one JDA 48 kHz stereo PCM frame and encode it for Simple Voice Chat. */
+    public void acceptPcm(UUID groupId, byte[] stereoPcm) {
+        if (groupId == null) return;
+        short[] mono = downmixStereoPcm(stereoPcm);
+        if (mono == null) return;
         GroupAudio audio;
         synchronized (this) { audio = groups.get(groupId); }
         if (audio == null) return;
         synchronized (audio) {
-            if (!audio.channel.isClosed()) audio.channel.send(opusFrame.clone());
+            if (audio.channel.isClosed() || audio.encoder.isClosed()) return;
+            byte[] opus = audio.encoder.encode(mono);
+            if (opus != null && opus.length > 0) audio.channel.send(opus);
         }
+    }
+
+    /** JDA PCM is 48 kHz, 16-bit, stereo, signed big-endian: 960 samples per channel. */
+    static short[] downmixStereoPcm(byte[] pcm) {
+        if (pcm == null || pcm.length != 3840) return null;
+        short[] mono = new short[960];
+        for (int i = 0; i < mono.length; i++) {
+            int offset = i * 4;
+            short left = (short) (((pcm[offset] & 0xFF) << 8) | (pcm[offset + 1] & 0xFF));
+            short right = (short) (((pcm[offset + 2] & 0xFF) << 8) | (pcm[offset + 3] & 0xFF));
+            mono[i] = (short) (((int) left + (int) right) / 2);
+        }
+        return mono;
     }
 
     private synchronized void clear() {
