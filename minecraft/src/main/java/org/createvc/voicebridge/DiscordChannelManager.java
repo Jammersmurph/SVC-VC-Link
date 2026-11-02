@@ -42,8 +42,8 @@ public final class DiscordChannelManager {
             onFailure.accept(new IllegalStateException("No linked Discord members; refusing to create an inaccessible group channel"));
             return;
         }
-        if (!guild.getSelfMember().hasPermission(Permission.MANAGE_CHANNEL, Permission.VIEW_CHANNEL)) {
-            onFailure.accept(new IllegalStateException("Discord bot requires Manage Channels and View Channels"));
+        if (!guild.getSelfMember().hasPermission(Permission.MANAGE_CHANNEL, Permission.MANAGE_PERMISSIONS, Permission.VIEW_CHANNEL)) {
+            onFailure.accept(new IllegalStateException("Discord bot requires Manage Channels, Manage Permissions and View Channels"));
             return;
         }
 
