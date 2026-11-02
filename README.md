@@ -1,42 +1,59 @@
 # SVC-DVC-Link
 
-Private development monorepo for bridging **Simple Voice Chat** (Minecraft 1.21.1 / NeoForge) with Discord voice.
+Minecraft-first bridge between **Simple Voice Chat** and Discord for Minecraft 1.21.1 / NeoForge 21.1.x.
 
-**Status: foundation only.** No live audio, Discord voice bots, ephemeral channels or SVC UI extensions are implemented yet.
+## Current development status
 
-## Goals
-- Sync Simple Voice Chat groups to ephemeral Discord voice channels.
-- Bidirectional audio with individual Minecraft player representations in Discord (up to **30** concurrent Minecraft players).
-- Show individual Discord participants inside Minecraft through an optional client-side integration.
-- Handle private groups, reconnection, speaker identity and audio loop prevention.
+The `dev` branch contains an experimental NeoForge mod foundation with:
+- Simple Voice Chat group join/leave observation.
+- Local Discord bot token and account-link configuration.
+- JDA gateway startup and readiness diagnostics.
+- Administrator-triggered private Discord voice-channel synchronization (`/svcdvc sync`).
+- Persistent mappings for channels owned by the mod.
+- Unit tests for identity leasing and channel lifecycle planning.
 
-## Projects
-- `minecraft/` — Java 21 NeoForge mod skeleton.
-- `discord/` — TypeScript Node.js control service.
-- `protocol/` — Versioned control-message specification.
-- `.github/workflows/` — CI.
+**Not implemented yet:** Discord voice connections for the individual player bots, bidirectional audio transport, automatic event-driven channel sync, profile/avatar updates, and Discord participants displayed in the Minecraft SVC UI. The current channel sync is an experimental manual operation; test it only in a disposable Discord guild.
 
-## Development
-Node.js 22+, Java 21 and Gradle 8.10.2 are required.
+## Runtime and build
+
+- Java 21
+- Minecraft 1.21.1
+- NeoForge 21.1.256
+- Simple Voice Chat API 2.6.x (server mod required)
+- JDA 5.3.0, packaged with NeoForge Jar-in-Jar
+
+Build from the repository's Minecraft project:
 
 ```bash
-cd discord
-npm install
-npm run check
-npm test
-npm run build
-BRIDGE_TOKEN="$(openssl rand -hex 32)" npm start
+cd minecraft
+gradle build
 ```
 
-The service listens on `127.0.0.1:8765` by default. The Java module can be built with `cd minecraft && gradle build`; CI installs Gradle explicitly. A Gradle wrapper and reproducible Node lockfile should be added once dependency resolution is verified.
+The mod artifact is produced under `minecraft/build/libs/`.
 
-## Security
-Keep `BRIDGE_TOKEN` and Discord bot tokens out of git. Use TLS or a trusted private tunnel when deploying the bridge on another machine. Group privacy must be preserved across both platforms. The initial WebSocket service only validates and acknowledges control messages; it does not yet reconcile state.
+## First test plan
 
-## Next milestones
-1. Verify exact Simple Voice Chat API/version, group events and client UI extension points.
-2. Implement authenticated Java-to-Node control connection and authoritative group snapshots.
-3. Prototype **one** Discord voice bot and **one** Minecraft player with bidirectional audio.
-4. Implement pool of up to 30 authorized Discord bot identities, participant UI and load tests.
+1. Use a disposable NeoForge 1.21.1 dedicated test server with a matching Simple Voice Chat server mod.
+2. Install the built SVC-DVC-Link JAR.
+3. Start once to generate `config/svcdvclink-discord.json`.
+4. Configure one test bot token and a test guild ID. Enable the bot's Server Members Intent in the Discord Developer Portal.
+5. Grant the bot Manage Channels and View Channels in the test guild.
+6. Configure the NeoForge server option `enabled = true`, restart, and check `/svcdvc status`.
+7. Add a verified Minecraft UUID -> Discord user ID mapping to `playerLinks`.
+8. Join an SVC group with that Minecraft account and run `/svcdvc sync`.
+9. Verify the channel is visible only to the linked Discord account and bot, then leave the group and run sync again to verify cleanup.
 
-Discord webhooks cannot create voice participants. Separate bot identities require separately provisioned Discord applications, and Discord voice receive functionality needs validation before committing to the full architecture.
+Do not use production Discord tokens or the live CreateVC guild during this first test.
+
+## Configuration and security
+
+The bot tokens live in `config/svcdvclink-discord.json` on the Minecraft server and must never be committed or sent to clients. The mod attempts owner-only POSIX file permissions. See [Discord configuration](docs/DISCORD-CONFIG.md).
+
+Private channel access is granted only to explicit `playerLinks` entries. Never manually add channel mappings for channels the mod does not own. SVC group passwords are never copied into Discord or stored by this mod.
+
+## Project layout
+
+- `minecraft/` — Java 21 NeoForge mod.
+- `discord/` — retained TypeScript protocol/experimental harness; not required for production runtime.
+- `protocol/` — shared protocol definitions.
+- `docs/` — architecture and operational documentation.
