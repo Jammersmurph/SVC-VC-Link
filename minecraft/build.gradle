@@ -27,9 +27,15 @@ dependencies {
     }
     // Minecraft 1.21.1 does not load ordinary libraries from the classpath automatically.
     additionalRuntimeClasspath 'net.dv8tion:JDA:6.7.0'
-    // impl-jni already exports libdave API packages; embedding api separately causes\n    // a Java module split-package conflict at NeoForge startup.\n    // Java 21-compatible JNI implementation of Discord's mandatory DAVE voice encryption.
-    jarJar(implementation('moe.kyokobot.libdave:adapter-jda:0.2.0') {\n        exclude group: 'moe.kyokobot.libdave', module: 'api'\n    })
-    jarJar(implementation('moe.kyokobot.libdave:impl-jni:0.2.0') {\n        exclude group: 'moe.kyokobot.libdave', module: 'api'\n    })
+    // impl-jni already exports libdave API packages; embedding api separately causes
+    // a Java module split-package conflict at NeoForge startup.
+    // Java 21-compatible JNI implementation of Discord's mandatory DAVE voice encryption.
+    jarJar(implementation('moe.kyokobot.libdave:adapter-jda:0.2.0') {
+        exclude group: 'moe.kyokobot.libdave', module: 'api'
+    })
+    jarJar(implementation('moe.kyokobot.libdave:impl-jni:0.2.0') {
+        exclude group: 'moe.kyokobot.libdave', module: 'api'
+    })
     jarJar(implementation('moe.kyokobot.libdave:natives-linux-x86-64:0.2.0'))
     jarJar(implementation('moe.kyokobot.libdave:natives-win-x86-64:0.2.0'))
     jarJar(implementation('moe.kyokobot.libdave:natives-darwin:0.2.0'))
