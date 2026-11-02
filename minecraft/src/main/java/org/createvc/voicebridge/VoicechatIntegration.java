@@ -5,6 +5,8 @@ import de.maxhenkel.voicechat.api.Group;
 import de.maxhenkel.voicechat.api.VoicechatPlugin;
 import de.maxhenkel.voicechat.api.VoicechatServerApi;
 import de.maxhenkel.voicechat.api.events.EventRegistration;
+import de.maxhenkel.voicechat.api.events.CreateGroupEvent;
+import de.maxhenkel.voicechat.api.events.GroupEvent;
 import de.maxhenkel.voicechat.api.events.JoinGroupEvent;
 import de.maxhenkel.voicechat.api.events.LeaveGroupEvent;
 import de.maxhenkel.voicechat.api.events.MicrophonePacketEvent;
@@ -28,6 +30,12 @@ public final class VoicechatIntegration implements VoicechatPlugin {
     private static volatile Runnable membershipChangeListener = () -> {};
     private static volatile Consumer<MicrophonePacketEvent> microphonePacketListener = event -> {};
     private static volatile Consumer<VoicechatServerApi> serverApiListener = api -> {};
+    private static volatile Consumer<Runnable> groupEventScheduler = Runnable::run;
+
+    /** Queue group reads until after SVC commits its cancellable pre-change events. */
+    public static void setGroupEventScheduler(Consumer<Runnable> scheduler) {
+        groupEventScheduler = scheduler;
+    }
 
     /** Register the bridge reconciliation callback; callbacks must remain non-blocking. */
     public static void setMembershipChangeListener(Runnable listener) {
@@ -66,23 +74,10 @@ public final class VoicechatIntegration implements VoicechatPlugin {
                 System.err.println("[SVC-DVC-Link] Microphone forwarding callback failed.");
             }
         });
-        registration.registerEvent(JoinGroupEvent.class, event -> {
-            if (event.getConnection() == null || event.getGroup() == null) return;
-            UUID player = event.getConnection().getPlayer().getUuid();
-            Group group = event.getGroup();
-            PLAYER_GROUPS.put(player, group.getId());
-            GROUPS.put(group.getId(), describe(group));
-            notifyMembershipChanged();
-        });
-        registration.registerEvent(LeaveGroupEvent.class, event -> {
-            if (event.getConnection() == null) return;
-            UUID playerId = event.getConnection().getPlayer().getUuid();
-            UUID oldGroup = PLAYER_GROUPS.remove(playerId);
-            if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals)) {
-                GROUPS.remove(oldGroup);
-            }
-            notifyMembershipChanged();
-        });
+        // Creating a group automatically joins its creator but does NOT emit JoinGroupEvent.
+        registration.registerEvent(CreateGroupEvent.class, VoicechatIntegration::scheduleGroupRefresh);
+        registration.registerEvent(JoinGroupEvent.class, VoicechatIntegration::scheduleGroupRefresh);
+        registration.registerEvent(LeaveGroupEvent.class, VoicechatIntegration::scheduleGroupRefresh);
         registration.registerEvent(PlayerDisconnectedEvent.class, event -> {
             UUID oldGroup = PLAYER_GROUPS.remove(event.getPlayerUuid());
             if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals)) {
@@ -95,6 +90,23 @@ public final class VoicechatIntegration implements VoicechatPlugin {
             GROUPS.clear();
             serverApiListener.accept(null);
             notifyMembershipChanged();
+        });
+    }
+
+    private static void scheduleGroupRefresh(GroupEvent event) {
+        if (event.getConnection() == null || event.getConnection().getPlayer() == null) return;
+        UUID playerId = event.getConnection().getPlayer().getUuid();
+        VoicechatServerApi api = event.getVoicechat();
+        groupEventScheduler.accept(() -> {
+            // Event payloads describe a proposed change; read the committed connection
+            // instead so a later plugin cancellation cannot create phantom membership.
+            var connection = api.getConnectionOf(playerId);
+            Group group = connection == null ? null : connection.getGroup();
+            UUID oldGroup = group == null ? PLAYER_GROUPS.remove(playerId) : PLAYER_GROUPS.put(playerId, group.getId());
+            if (group != null) GROUPS.put(group.getId(), describe(group));
+            if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals)) GROUPS.remove(oldGroup);
+            UUID currentGroup = group == null ? null : group.getId();
+            if (!java.util.Objects.equals(oldGroup, currentGroup)) notifyMembershipChanged();
         });
     }
 

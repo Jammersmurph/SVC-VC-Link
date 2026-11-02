@@ -25,6 +25,47 @@ You do **not** configure player UUIDs, Discord member IDs, or channel member lis
 
 The mod attempts owner-only file permissions on POSIX systems. Never commit this file, share real tokens, or put tokens in logs. After editing, run `/svcdvc reload` as an operator (permission level 3); a Minecraft restart is not required for token changes.
 
+## Bot setup commands
+
+- **Server console only:** `svcdvc bot add <token>` validates the token with Discord,
+  saves it without changing the guild/category/channel mappings, restarts the
+  gateways, and prints an invite link. Invalid tokens are not saved. This command
+  is unavailable to players, command blocks and RCON.
+- **Operators (level 3):** `/svcdvc bot list` lists one-based slots and gateway
+  readiness without displaying tokens.
+- `/svcdvc bot invite <slot>` validates an existing token and returns a clickable
+  invite URL, preselecting the configured guild. No token is included in the URL.
+- `/svcdvc bot remove <slot>` removes a configured token and restarts gateways.
+  Later slots are renumbered. This does not kick the bot from Discord.
+
+**Security:** AMP and other console frontends may retain command input in logs
+or history even though the mod never echoes the token. Editing the owner-only
+JSON file remains the safer option. Never enter token-bearing commands in
+Minecraft chat, share screenshots of them, or paste tokens into support chats.
+
+A Discord administrator still has to open and approve each invite; the mod
+cannot automatically add accounts to a Discord guild. Enable **Server Members
+Intent** for each bot in the Developer Portal, approve the requested channel
+permissions, then run `/svcdvc reload` after inviting. The bridge must be enabled
+and the guild/category configured as described below.
+
+## In-game settings (operators, level 3)
+
+- `/svcdvc config show` displays non-secret settings only.
+- `/svcdvc config enabled false` disables the bridge and disconnects gateways.
+- `/svcdvc config guild <server-id>` saves the guild; changing guild clears the
+  old category so it cannot accidentally target the wrong server.
+- `/svcdvc config category <category-id>` selects where new group channels go.
+- `/svcdvc config maxBots <1–30>` saves the active bot capacity.
+- `/svcdvc config enabled true` saves the enabled state and restarts gateways.
+
+Disable the bridge before editing its destination. Destination changes are
+blocked while owned channel mappings remain: clean up groups in the old
+destination first, rather than orphaning channels or silently changing access.
+JSON edits preserve tokens and internal ownership mappings; enabled/capacity
+changes are saved through NeoForge's server configuration. Settings and bot
+pool changes take effect without a Minecraft restart.
+
 ## Discord setup
 
 1. Create a dedicated test Discord server and a category for generated voice channels.
@@ -47,7 +88,12 @@ The mod attempts owner-only file permissions on POSIX systems. Never commit this
 - After a group channel is reconciled, each assigned bot identity connects to that Discord voice channel. The bot's send handler receives that Minecraft player's pre-encoded Opus microphone frames through a bounded queue. Frames are dropped under sustained congestion rather than blocking the Minecraft voice thread.
 - `/svcdvc status` includes the number of bot accounts currently connected to Discord voice.
 
-This is still **not a complete voice bridge**. Individual bot voice connections, audio transport in either direction, profile/avatar updates, and showing Discord participants in Minecraft are not implemented yet. Test only in a disposable Discord guild.
+This is still **not a complete voice bridge**. Minecraft-to-Discord audio,
+automatic channel creation and empty-group cleanup have passed a real-server
+test. Discord-to-Minecraft audio is not yet working in this verified snapshot.
+Player names/avatars, matching group channel names, Discord-only group retention,
+and Discord presence indicators are ongoing work. Test only in a disposable
+Discord guild.
 
 ## Build and restart expectations
 

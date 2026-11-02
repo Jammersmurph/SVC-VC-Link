@@ -76,6 +76,7 @@ dependencies {
 }
 dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testImplementation 'de.maxhenkel.voicechat:voicechat-api:2.6.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
 

@@ -13,8 +13,18 @@ The `dev` branch contains an experimental NeoForge mod foundation with:
 - One Discord bot identity per online Minecraft player, with each bot joining its player's SVC group channel.
 - One-way Minecraft-to-Discord voice forwarding using the player's existing Opus frames and a bounded low-latency queue.
 - Unit tests for identity leasing and channel lifecycle planning.
+- Operator bot/configuration commands, including clickable Discord invite links.
 
-**Not implemented yet:** Discord-to-Minecraft audio, profile/avatar updates, and Discord participants displayed in the Minecraft SVC UI. Minecraft-to-Discord audio and channel synchronization remain experimental; test only in a disposable Discord guild.
+**Verified on the test server:** creating an SVC group creates a Discord voice
+channel, the assigned bot relays Minecraft speech to Discord, and leaving the
+group removes the unused Discord channel. Group creation is tracked separately
+from joining an existing group, as required by the SVC API.
+
+**Not yet working/verified in this snapshot:** Discord-to-Minecraft audio,
+player display names/avatars, matching group channel names, Discord-only group
+retention, and Discord participants displayed in Minecraft. These are ongoing
+work, not features of the verified one-way build. Test only in a disposable
+Discord guild.
 
 ## Runtime and build
 

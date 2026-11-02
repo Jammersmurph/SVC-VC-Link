@@ -38,6 +38,13 @@ public final class SvcDvcLink {
     private void registerCommands(RegisterCommandsEvent event) {
         event.getDispatcher().register(Commands.literal("svcdvc")
                 .requires(source -> source.hasPermission(3))
+                .executes(context -> {
+                    context.getSource().sendSuccess(() -> Component.literal(
+                            "SVC-DVC-Link: /svcdvc bot (bot setup/invites), config (settings), status, groups, sync, reload."), false);
+                    return Command.SINGLE_SUCCESS;
+                })
+                .then(BotCommands.create(this::reloadBots, () -> bots == null ? java.util.List.of() : bots.botUserIds()))
+                .then(ConfigCommands.create(this::reloadBots))
                 .then(Commands.literal("reload").executes(context -> {
                     boolean ok = reloadBots();
                     context.getSource().sendSuccess(
@@ -111,6 +118,10 @@ public final class SvcDvcLink {
     }
 
     private void onServerStarted(ServerStartedEvent event) {
+        // execute() may run inline on the server thread; tell() always queues work
+        // after SVC's create/join/leave event dispatch and state update complete.
+        VoicechatIntegration.setGroupEventScheduler(task -> event.getServer().tell(
+                new net.minecraft.server.TickTask(event.getServer().getTickCount(), task)));
         // Create the editable template even when the bridge is disabled.
         try {
             DiscordTokenConfig.ensureTemplate();
