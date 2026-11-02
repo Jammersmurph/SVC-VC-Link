@@ -1,6 +1,7 @@
 package org.createvc.voicebridge;
 
 import de.maxhenkel.voicechat.api.ForgeVoicechatPlugin;
+import de.maxhenkel.voicechat.api.Group;
 import de.maxhenkel.voicechat.api.VoicechatPlugin;
 import de.maxhenkel.voicechat.api.events.EventRegistration;
 import de.maxhenkel.voicechat.api.events.JoinGroupEvent;
@@ -12,37 +13,43 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
-/**
- * Server-side Simple Voice Chat group observation.
- * Never exposes passwords or bridges audio before authorization is implemented.
- */
+/** Server-side SVC group observation. Never stores group passwords. */
 @ForgeVoicechatPlugin
 public final class VoicechatIntegration implements VoicechatPlugin {
+    public record GroupInfo(UUID id, String name, boolean passwordProtected, boolean hidden, boolean persistent,
+                            String type) {}
+
     private static final Map<UUID, UUID> PLAYER_GROUPS = new ConcurrentHashMap<>();
+    private static final Map<UUID, GroupInfo> GROUPS = new ConcurrentHashMap<>();
 
     @Override
-    public String getPluginId() {
-        return SvcDvcLink.MOD_ID;
-    }
+    public String getPluginId() { return SvcDvcLink.MOD_ID; }
 
     @Override
     public void registerEvents(EventRegistration registration) {
         registration.registerEvent(JoinGroupEvent.class, event -> {
             if (event.getConnection() == null || event.getGroup() == null) return;
             UUID player = event.getConnection().getPlayer().getUuid();
-            PLAYER_GROUPS.put(player, event.getGroup().getId());
+            Group group = event.getGroup();
+            PLAYER_GROUPS.put(player, group.getId());
+            GROUPS.put(group.getId(), describe(group));
         });
         registration.registerEvent(LeaveGroupEvent.class, event -> {
             if (event.getConnection() == null) return;
             PLAYER_GROUPS.remove(event.getConnection().getPlayer().getUuid());
         });
-        registration.registerEvent(PlayerDisconnectedEvent.class, event -> {
-            PLAYER_GROUPS.remove(event.getPlayerUuid());
+        registration.registerEvent(PlayerDisconnectedEvent.class, event -> PLAYER_GROUPS.remove(event.getPlayerUuid()));
+        registration.registerEvent(VoicechatServerStoppedEvent.class, event -> {
+            PLAYER_GROUPS.clear();
+            GROUPS.clear();
         });
-        registration.registerEvent(VoicechatServerStoppedEvent.class, event -> PLAYER_GROUPS.clear());
     }
 
-    public static Map<UUID, UUID> snapshot() {
-        return Map.copyOf(PLAYER_GROUPS);
+    private static GroupInfo describe(Group group) {
+        return new GroupInfo(group.getId(), group.getName(), group.hasPassword(), group.isHidden(),
+                group.isPersistent(), String.valueOf(group.getType()));
     }
+
+    public static Map<UUID, UUID> snapshot() { return Map.copyOf(PLAYER_GROUPS); }
+    public static Map<UUID, GroupInfo> groupSnapshot() { return Map.copyOf(GROUPS); }
 }
