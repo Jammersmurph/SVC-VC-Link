@@ -3,6 +3,7 @@ import { timingSafeEqual } from "node:crypto";
 import { WebSocketServer, WebSocket } from "ws";
 import { Message } from "./protocol.js";
 import { BridgeState } from "./state.js";
+import { IdentityPool, loadBotSlots } from "./identities.js";
 
 const token = process.env.BRIDGE_TOKEN;
 if (!token || token.length < 32) throw new Error("BRIDGE_TOKEN must be at least 32 characters");
@@ -14,6 +15,12 @@ const server = createServer((_req, res) => { res.writeHead(404).end(); });
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 let active: WebSocket | undefined;
 const state = new BridgeState();
+const identities = new IdentityPool(loadBotSlots(process.env.DISCORD_BOT_TOKENS));
+function reconcileIdentities(): void {
+  const members = state.view().members;
+  const leases = identities.reconcile(members.map(m => ({ uuid: m.player.uuid, username: m.player.name })));
+  console.log(`Identity leases: ${leases.length}/${members.length} players assigned`);
+}
 function authorized(header: string | undefined): boolean {
   if (!header?.startsWith("Bearer ")) return false;
   const supplied = Buffer.from(header.slice(7));
@@ -44,11 +51,12 @@ wss.on("connection", ws => {
     try {
       state.apply(message);
       ws.send(JSON.stringify({ v: 1, type: "ack", seq: message.seq, acknowledgedSeq: message.seq }));
+      reconcileIdentities();
       console.log(`Applied ${message.type}; groups=${state.view().groups.length} members=${state.view().members.length}`);
     } catch (error) {
       ws.send(JSON.stringify({ v: 1, type: "error", seq: message.seq, message: error instanceof Error ? error.message : "Invalid state transition" }));
     }
   });
-  ws.on("close", () => { if (active === ws) { active = undefined; state.reset(); } });
+  ws.on("close", () => { if (active === ws) { active = undefined; state.reset(); identities.reconcile([]); } });
 });
 server.listen(port, host, () => console.log(`Control listener ws://${host}:${port} (foundation only)`));
