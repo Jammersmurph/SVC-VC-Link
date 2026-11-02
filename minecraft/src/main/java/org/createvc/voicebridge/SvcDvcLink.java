@@ -41,7 +41,8 @@ public final class SvcDvcLink {
                     int count = bots == null ? 0 : bots.connectedClients();
                     context.getSource().sendSuccess(
                             () -> Component.literal("SVC-DVC-Link: " + count
-                                    + " gateway instances initialized (not a voice/ready count)."), false);
+                                    + " gateway instances initialized; " + VoicechatIntegration.snapshot().size()
+                                    + " Minecraft players tracked in SVC groups (not a voice/ready count)."), false);
                     return Command.SINGLE_SUCCESS;
                 })));
     }
