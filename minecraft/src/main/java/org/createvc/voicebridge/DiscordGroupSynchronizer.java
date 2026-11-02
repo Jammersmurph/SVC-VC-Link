@@ -35,8 +35,10 @@ public final class DiscordGroupSynchronizer {
         }
 
         Map<String, String> mappings = new HashMap<>(config.channelMappings);
-        List<String> managedBotIds = allBotUserIds.stream()
-                .filter(id -> id != null && id.matches("[0-9]{17,20}")).distinct().toList();
+        List<String> managedBotIds = new ArrayList<>(allBotUserIds.stream()
+                .filter(id -> id != null && id.matches("[0-9]{17,20}")).distinct().toList());
+        String coordinatorId = guild.getSelfMember().getId();
+        if (!managedBotIds.contains(coordinatorId)) managedBotIds.add(coordinatorId);
         Map<UUID, List<String>> botsByGroup = new HashMap<>();
         for (GroupIdentityCoordinator.Assignment assignment : identities.assignments()) {
             if (assignment.slot() >= 0 && assignment.slot() < allBotUserIds.size()) {
@@ -79,7 +81,8 @@ public final class DiscordGroupSynchronizer {
 
         for (Map.Entry<UUID, List<String>> entry : botsByGroup.entrySet()) {
             String groupKey = entry.getKey().toString();
-            List<String> desiredBotIds = entry.getValue().stream().distinct().toList();
+            List<String> desiredBotIds = new ArrayList<>(entry.getValue().stream().distinct().toList());
+            if (!desiredBotIds.contains(coordinatorId)) desiredBotIds.add(coordinatorId);
             if (desiredBotIds.isEmpty()) { skipped.incrementAndGet(); continue; }
             String existingChannelId = mappings.get(groupKey);
             if (existingChannelId != null) {
