@@ -9,7 +9,7 @@ class DiscordBotSetupTest {
     void buildsGuildScopedInviteWithoutAdministratorPermissionOrToken() {
         var application = DiscordBotSetup.parseResponse(200, "{\"id\":\"123456789012345678\"}");
         assertEquals("https://discord.com/oauth2/authorize?client_id=123456789012345678&scope=bot"
-                        + "&permissions=305136656&guild_id=987654321098765432&disable_guild_select=true",
+                        + "&permissions=372245520&guild_id=987654321098765432&disable_guild_select=true",
                 application.inviteUrl("987654321098765432"));
         assertEquals(0, DiscordBotSetup.INVITE_PERMISSIONS & 8);
         assertFalse(application.inviteUrl("").contains("guild_id"));

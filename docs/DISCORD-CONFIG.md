@@ -71,7 +71,7 @@ pool changes take effect without a Minecraft restart.
 1. Create a dedicated test Discord server and a category for generated voice channels.
 2. Enable the Server Members Intent for each bot application in the Discord Developer Portal.
 3. Invite the bot accounts to the test server.
-4. Grant the channel-management bot **Manage Channels**, **Manage Permissions**, and **View Channels**. Bot identities also need permission to view and connect to the generated voice channels.
+4. Grant the channel-management bot **Manage Channels**, **Manage Permissions**, and **View Channels**. Bot identities also need voice **Connect/Speak** and **Change Nickname**. Approve a fresh `/svcdvc bot invite <slot>` link if an existing bot lacks the nickname permission.
 5. Configure the category permissions for the Discord members who should be able to join generated channels. The mod inherits human visibility/connect permissions from this category and adds explicit access for its bot identities.
 6. Copy the server ID and category ID with Discord Developer Mode enabled into the JSON configuration.
 6. Set `enabled = true` in `svcdvclink-server.toml` under the world's `serverconfig` folder.
@@ -87,13 +87,18 @@ pool changes take effect without a Minecraft restart.
 - Bot gateway startup waits for each configured session to become ready before automatic provisioning begins. Discord voice sessions use JDA 6 with DAVE encryption through the Java 21-compatible libdave-jvm JNI implementation. Membership changes received during an in-flight sync are reconciled again afterward.
 - After a group channel is reconciled, each assigned bot identity connects to that Discord voice channel. The bot's send handler receives that Minecraft player's pre-encoded Opus microphone frames through a bounded queue. Frames are dropped under sustained congestion rather than blocking the Minecraft voice thread.
 - `/svcdvc status` includes the number of bot accounts currently connected to Discord voice.
+- Channel names follow SVC group names. A leased bot temporarily adopts its
+  player's username as a guild-local nickname while in voice, then restores its
+  original nickname on release/disconnect. Its account username/avatar are unchanged.
+- Human Discord speech is downmixed, encoded and sent only to the matching SVC
+  group. Bot-originated audio is excluded to prevent feedback.
+- Human Discord occupants keep their channel and SVC group open when Minecraft
+  members leave. Bots alone do not count. Retention does not recreate groups
+  across a Minecraft restart.
 
-This is still **not a complete voice bridge**. Minecraft-to-Discord audio,
-automatic channel creation and empty-group cleanup have passed a real-server
-test. Discord-to-Minecraft audio is not yet working in this verified snapshot.
-Player names/avatars, matching group channel names, Discord-only group retention,
-and Discord presence indicators are ongoing work. Test only in a disposable
-Discord guild.
+Two-way audio, matching group names, player nicknames and Discord-only group
+retention have passed real-server tests. Player avatars and Discord presence
+indicators in Minecraft remain ongoing work. Test only in a disposable guild.
 
 ## Build and restart expectations
 

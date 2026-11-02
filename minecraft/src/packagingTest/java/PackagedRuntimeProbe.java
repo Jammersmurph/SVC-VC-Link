@@ -13,6 +13,8 @@ public final class PackagedRuntimeProbe {
         Path temporary = Files.createTempDirectory("svcdvc-packaged-runtime-");
         try {
             List<URL> libraries = new ArrayList<>();
+            libraries.add(Path.of(args[0]).toUri().toURL());
+            Path opusModule = null;
             try (ZipFile mod = new ZipFile(args[0])) {
                 for (var entry : mod.stream().filter(e -> e.getName().startsWith("META-INF/jarjar/")
                         && e.getName().endsWith(".jar")).toList()) {
@@ -21,7 +23,18 @@ public final class PackagedRuntimeProbe {
                         Files.copy(input, extracted);
                     }
                     libraries.add(extracted.toUri().toURL());
+                    if (entry.getName().endsWith("svcdvc-opus-java-1.1.1.jar")) opusModule = extracted;
                 }
+            }
+            if (opusModule == null) throw new AssertionError("Missing merged Opus module");
+            var finder = java.lang.module.ModuleFinder.of(opusModule);
+            String moduleName = finder.findAll().iterator().next().descriptor().name();
+            var configuration = ModuleLayer.boot().configuration().resolve(finder,
+                    java.lang.module.ModuleFinder.of(), java.util.Set.of(moduleName));
+            var layer = ModuleLayer.boot().defineModulesWithOneLoader(configuration, ClassLoader.getPlatformClassLoader());
+            Class<?> nativeUtil = layer.findLoader(moduleName).loadClass("club.minnced.opus.util.NativeUtil");
+            try (var resource = nativeUtil.getResourceAsStream("/natives/linux-x86-64/libopus.so")) {
+                if (resource == null) throw new AssertionError("Opus resource invisible from its JPMS module");
             }
             for (int i = 1; i < args.length; i++) libraries.add(Path.of(args[i]).toUri().toURL());
             try (var loader = new URLClassLoader(libraries.toArray(URL[]::new), ClassLoader.getPlatformClassLoader())) {
@@ -39,6 +52,7 @@ public final class PackagedRuntimeProbe {
                 loader.loadClass("moe.kyokobot.libdave.jda.LDJDADaveSessionFactory")
                         .getConstructor(loader.loadClass("moe.kyokobot.libdave.DaveFactory")).newInstance(factory);
                 loader.loadClass("club.minnced.opus.util.OpusLibrary").getMethod("loadFromJar").invoke(null);
+                loader.loadClass("org.createvc.voicebridge.OpusRuntime").getMethod("ensureDecoderAvailable").invoke(null);
                 loader.loadClass("com.google.crypto.tink.subtle.XChaCha20Poly1305")
                         .getConstructor(byte[].class).newInstance((Object) new byte[32]);
                 loader.loadClass("net.dv8tion.jda.api.JDABuilder")

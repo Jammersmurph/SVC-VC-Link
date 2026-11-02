@@ -8,6 +8,9 @@ version="0.1.0"
 displayName="SVC-DVC Link"
 description='''Simple Voice Chat / Discord bridge foundation.'''
 
+[[mixins]]
+config="svcdvclink.mixins.json"
+
 [[dependencies.svcdvclink]]
 modId="neoforge"
 type="required"

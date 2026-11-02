@@ -16,6 +16,10 @@ import java.util.UUID;
  * One static channel and mono Opus encoder are maintained per active Minecraft group.
  */
 public final class DiscordToMinecraftAudioBridge implements AutoCloseable {
+    public record Metrics(long received, long sent, long dropped) {}
+    private final java.util.concurrent.atomic.AtomicLong received = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong sent = new java.util.concurrent.atomic.AtomicLong();
+    private final java.util.concurrent.atomic.AtomicLong dropped = new java.util.concurrent.atomic.AtomicLong();
     private static final class GroupAudio {
         private final StaticAudioChannel channel;
         private final OpusEncoder encoder;
@@ -45,8 +49,7 @@ public final class DiscordToMinecraftAudioBridge implements AutoCloseable {
             if (!membersByGroup.containsKey(oldGroup)) {
                 GroupAudio removed = groups.remove(oldGroup);
                 if (removed != null) {
-                    removed.channel.clearTargets();
-                    removed.encoder.close();
+                    release(removed);
                 }
             }
         }
@@ -63,7 +66,6 @@ public final class DiscordToMinecraftAudioBridge implements AutoCloseable {
             if (audio == null) return;
             synchronized (audio) {
                 audio.channel.clearTargets();
-                audio.encoder.close();
                 for (UUID playerId : playerIds) {
                     var connection = api.getConnectionOf(playerId);
                     if (connection != null && connection.isConnected()) audio.channel.addTarget(connection);
@@ -74,24 +76,35 @@ public final class DiscordToMinecraftAudioBridge implements AutoCloseable {
 
     /** Downmix one JDA 48 kHz stereo PCM frame and encode it for Simple Voice Chat. */
     public void acceptPcm(UUID groupId, byte[] stereoPcm) {
-        if (groupId == null) return;
+        received.incrementAndGet();
+        if (groupId == null) { dropped.incrementAndGet(); return; }
         short[] mono = StereoPcmConverter.downmix(stereoPcm);
-        if (mono == null) return;
+        if (mono == null) { dropped.incrementAndGet(); return; }
         GroupAudio audio;
         synchronized (this) { audio = groups.get(groupId); }
-        if (audio == null) return;
+        if (audio == null) { dropped.incrementAndGet(); return; }
         synchronized (audio) {
-            if (audio.channel.isClosed() || audio.encoder.isClosed()) return;
+            if (audio.channel.isClosed() || audio.encoder.isClosed()) { dropped.incrementAndGet(); return; }
             byte[] opus = audio.encoder.encode(mono);
-            if (opus != null && opus.length > 0) audio.channel.send(opus);
+            if (opus != null && opus.length > 0) {
+                audio.channel.send(opus);
+                sent.incrementAndGet();
+            } else dropped.incrementAndGet();
+        }
+    }
+
+    public Metrics metrics() { return new Metrics(received.get(), sent.get(), dropped.get()); }
+
+    private static void release(GroupAudio audio) {
+        synchronized (audio) {
+            audio.channel.clearTargets();
+            audio.encoder.close();
         }
     }
 
     private synchronized void clear() {
         for (GroupAudio audio : groups.values()) {
-            synchronized (audio) {
-                audio.channel.clearTargets();
-            }
+            release(audio);
         }
         groups.clear();
     }

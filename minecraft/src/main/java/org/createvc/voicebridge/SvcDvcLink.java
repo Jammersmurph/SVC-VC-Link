@@ -21,9 +21,12 @@ public final class SvcDvcLink {
     private GroupIdentityCoordinator identities;
     private final GroupChannelPlanner channelPlanner = new GroupChannelPlanner();
     private final DiscordToMinecraftAudioBridge inboundAudio = new DiscordToMinecraftAudioBridge();
-    private String activeGuildId = "";
+    private volatile String activeGuildId = "";
     private volatile String lastSyncFingerprint = "";
     private volatile java.util.Map<java.util.UUID, Integer> audioSlots = java.util.Map.of();
+    private volatile net.minecraft.server.MinecraftServer runningServer;
+    private volatile java.util.Map<java.util.UUID, String> mappedChannels = java.util.Map.of();
+    private final java.util.concurrent.atomic.AtomicLong discordVoiceRevision = new java.util.concurrent.atomic.AtomicLong();
 
     public SvcDvcLink(ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, BridgeConfig.SPEC);
@@ -32,6 +35,7 @@ public final class SvcDvcLink {
         VoicechatIntegration.setMembershipChangeListener(this::scheduleAutomaticSync);
         VoicechatIntegration.setMicrophonePacketListener(this::forwardMinecraftMicrophonePacket);
         VoicechatIntegration.setServerApiListener(this::onVoicechatServerApi);
+        VoicechatIntegration.setGroupRetention(this::retainGroupForDiscord);
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
     }
 
@@ -80,6 +84,7 @@ public final class SvcDvcLink {
                         }
                         var identityState = identitySnapshot();
                         DiscordGroupSynchronizer.synchronize(guild, data, identityState,
+                                groupNames(),
                                 bots.botUserIds(), result -> {
                                     logSyncResult("Manual", result);
                                     synchronizeBotVoiceAssignments();
@@ -100,6 +105,7 @@ public final class SvcDvcLink {
                     DiscordBotManager.AudioMetrics audio = bots == null
                             ? new DiscordBotManager.AudioMetrics(0, 0, 0, 0) : bots.audioMetrics();
                     GroupChannelPlanner.Plan channels = channelPlanner.plan(VoicechatIntegration.snapshot());
+                    var inbound = inboundAudio.metrics();
                     context.getSource().sendSuccess(
                             () -> Component.literal("SVC-DVC-Link: " + count
                                     + " gateway instances initialized, " + ready + " ready, "
@@ -107,6 +113,8 @@ public final class SvcDvcLink {
                                     + (bots == null ? 0 : bots.voiceConnectedClients()) + " connected to Discord voice; "
                                     + "audio frames received=" + audio.received() + ", sent=" + audio.sent()
                                     + ", dropped=" + audio.dropped() + ", queued=" + audio.queued() + "; "
+                                    + "Discord-to-Minecraft frames received=" + inbound.received() + ", sent=" + inbound.sent()
+                                    + ", dropped=" + inbound.dropped() + "; "
                                     + VoicechatIntegration.snapshot().size()
                                     + " Minecraft players tracked in SVC groups; "
                                     + groups.assignments().size() + " identity slots leased across "
@@ -118,6 +126,7 @@ public final class SvcDvcLink {
     }
 
     private void onServerStarted(ServerStartedEvent event) {
+        runningServer = event.getServer();
         // execute() may run inline on the server thread; tell() always queues work
         // after SVC's create/join/leave event dispatch and state update complete.
         VoicechatIntegration.setGroupEventScheduler(task -> event.getServer().tell(
@@ -133,6 +142,10 @@ public final class SvcDvcLink {
 
 
     private void onVoicechatServerApi(de.maxhenkel.voicechat.api.VoicechatServerApi api) {
+        if (api != null) {
+            if (SvcGroupPersistence.isAvailable()) System.out.println("[SVC-DVC-Link] SVC group persistence adapter verified.");
+            else System.err.println("[SVC-DVC-Link] SVC group persistence adapter is unavailable; Discord-only group retention will not work.");
+        }
         inboundAudio.setApi(api);
         if (api != null) inboundAudio.updateTargets(VoicechatIntegration.snapshot());
     }
@@ -149,6 +162,7 @@ public final class SvcDvcLink {
         if (manager == null) return;
         try {
             DiscordTokenConfig.Data data = DiscordTokenConfig.load();
+            rememberMappedChannels(data);
             var assignments = identitySnapshot().assignments();
             java.util.Map<Integer, java.util.UUID> groupBySlot = new java.util.HashMap<>();
             java.util.Map<java.util.UUID, Integer> receiverSlotByGroup = new java.util.HashMap<>();
@@ -157,6 +171,17 @@ public final class SvcDvcLink {
                 receiverSlotByGroup.merge(assignment.groupId(), assignment.slot(), Math::min);
             }
             int capacity = Math.min(data.botTokens.size(), BridgeConfig.MAX_IDENTITIES.get());
+            var server = runningServer;
+            if (server != null) server.execute(() -> {
+                if (bots != manager || runningServer != server) return;
+                java.util.Map<Integer, java.util.UUID> playerBySlot = new java.util.HashMap<>();
+                assignments.forEach(assignment -> playerBySlot.put(assignment.slot(), assignment.playerId()));
+                for (int slot = 0; slot < capacity; slot++) {
+                    java.util.UUID playerId = playerBySlot.get(slot);
+                    var player = playerId == null ? null : server.getPlayerList().getPlayer(playerId);
+                    manager.setPlayerNickname(slot, data.guildId, player == null ? null : player.getGameProfile().getName());
+                }
+            });
             for (int slot = 0; slot < capacity; slot++) {
                 java.util.UUID groupId = groupBySlot.get(slot);
                 String channelId = groupId == null ? null : data.channelMappings.get(groupId.toString());
@@ -181,6 +206,7 @@ public final class SvcDvcLink {
         // SVC callbacks can run on voice threads; defer Discord work away from the event callback.
         java.util.concurrent.CompletableFuture.runAsync(() -> {
             inboundAudio.updateTargets(VoicechatIntegration.snapshot());
+            VoicechatIntegration.cleanupRetainedGroups();
             synchronizeAutomatically();
         });
     }
@@ -197,9 +223,11 @@ public final class SvcDvcLink {
             var guild = manager.coordinatorGuild(data.guildId);
             if (guild == null) return;
             var state = identitySnapshot();
-            String fingerprint = data.guildId + "|" + data.categoryId + "|" + botIds + "|" + state.assignments();
+            var names = groupNames();
+            String fingerprint = data.guildId + "|" + data.categoryId + "|" + botIds + "|" + state.assignments()
+                    + "|" + names + "|" + discordVoiceRevision.get();
             if (fingerprint.equals(lastSyncFingerprint)) return;
-            DiscordGroupSynchronizer.synchronize(guild, data, state, botIds, result -> {
+            DiscordGroupSynchronizer.synchronize(guild, data, state, names, botIds, result -> {
                 logSyncResult("Automatic", result);
                 synchronizeBotVoiceAssignments();
                 // If another membership event arrived while this sync was running, retry against the latest snapshot.
@@ -209,6 +237,25 @@ public final class SvcDvcLink {
         } catch (IOException | IllegalStateException exception) {
             System.err.println("[SVC-DVC-Link] Automatic group synchronization could not start; check configuration and logs.");
         }
+    }
+
+    private static java.util.Map<java.util.UUID, String> groupNames() {
+        java.util.Map<java.util.UUID, String> names = new java.util.HashMap<>();
+        VoicechatIntegration.groupSnapshot().forEach((id, info) -> names.put(id, info.name()));
+        return java.util.Map.copyOf(names);
+    }
+
+    private void rememberMappedChannels(DiscordTokenConfig.Data data) {
+        java.util.Map<java.util.UUID, String> channels = new java.util.HashMap<>();
+        data.channelMappings.forEach((id, channel) -> channels.put(java.util.UUID.fromString(id), channel));
+        mappedChannels = java.util.Map.copyOf(channels);
+    }
+
+    private boolean retainGroupForDiscord(java.util.UUID groupId) {
+        String channelId = mappedChannels.get(groupId);
+        if (channelId == null) return false;
+        DiscordBotManager manager = bots;
+        return manager == null || manager.retainGroupForDiscord(activeGuildId, channelId);
     }
 
     private synchronized GroupIdentityCoordinator.Snapshot identitySnapshot() {
@@ -251,6 +298,7 @@ public final class SvcDvcLink {
         }
         if (bots != null) bots.close();
         bots = null;
+        rememberMappedChannels(data);
         lastSyncFingerprint = "";
         channelPlanner.clear();
         if (identities != null) identities.clear();
@@ -261,11 +309,16 @@ public final class SvcDvcLink {
         }
         activeGuildId = data.guildId;
         bots = new DiscordBotManager();
+        bots.setVoiceStateChangeListener(guildId -> {
+            if (!guildId.equals(activeGuildId)) return;
+            discordVoiceRevision.incrementAndGet();
+            scheduleAutomaticSync();
+        });
         bots.start(data.botTokens, BridgeConfig.MAX_IDENTITIES.get()).whenComplete((count, error) -> {
             if (error != null) System.err.println("[SVC-DVC-Link] Discord gateway startup failed.");
             else {
                 System.out.println("[SVC-DVC-Link] Initialized " + count
-                        + " ready Discord gateway instances (voice not yet enabled).");
+                        + " ready Discord gateway instances.");
                 scheduleAutomaticSync();
             }
         });
@@ -273,7 +326,10 @@ public final class SvcDvcLink {
     }
 
     private synchronized void onServerStopping(ServerStoppingEvent event) {
+        runningServer = null;
         if (bots != null) { bots.close(); bots = null; }
+        inboundAudio.close();
+        mappedChannels = java.util.Map.of();
         channelPlanner.clear();
         if (identities != null) { identities.clear(); identities = null; }
     }

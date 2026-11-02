@@ -28,8 +28,13 @@ public final class DiscordChannelManager {
 
     private DiscordChannelManager() {}
 
+    /** Bridge bots do not keep an otherwise empty call alive. */
+    static boolean hasHumanParticipants(VoiceChannel channel) {
+        return channel != null && channel.getMembers().stream().anyMatch(member -> !member.getUser().isBot());
+    }
+
     public static void createPrivateGroupChannel(
-            Guild guild, String categoryId, UUID groupId, Collection<String> linkedDiscordUserIds,
+            Guild guild, String categoryId, UUID groupId, String groupName, Collection<String> linkedDiscordUserIds,
             Consumer<VoiceChannel> onCreated, Consumer<Throwable> onFailure) {
         if (guild == null || groupId == null || onCreated == null || onFailure == null) {
             throw new IllegalArgumentException("Guild, group ID and callbacks are required");
@@ -65,7 +70,7 @@ public final class DiscordChannelManager {
                         return;
                     }
                     List<Member> members = lookups.stream().map(CompletableFuture::join).toList();
-                    var action = guild.createVoiceChannel(channelName(groupId)).setParent(category);
+                    var action = guild.createVoiceChannel(BridgeDisplayNames.channelName(groupName, groupId)).setParent(category);
                     // Human access inherits from the configured category; bot access is explicit.
                     for (Member member : members) {
                         action = action.addPermissionOverride(member, MEMBER_ALLOW, Set.of());
@@ -96,7 +101,7 @@ public final class DiscordChannelManager {
      * Reconcile only explicit member overrides on a channel already owned by this mod.
      * The previous member-ID list comes from the local ownership file, not a Discord cache.
      */
-    public static void synchronizePrivateGroupMembers(Guild guild, String channelId,
+    public static void synchronizePrivateGroupMembers(Guild guild, String channelId, String channelName,
                                                        Collection<String> previousIds,
                                                        Collection<String> desiredIds,
                                                        Runnable onUpdated, Consumer<Throwable> onFailure) {
@@ -126,6 +131,7 @@ public final class DiscordChannelManager {
             var manager = channel.getManager()
                     // Remove legacy @everyone overrides so human access inherits from the configured category.
                     .removePermissionOverride(guild.getPublicRole());
+            if (!channelName.equals(channel.getName())) manager = manager.setName(channelName);
             for (String removedId : previous) {
                 if (!desired.contains(removedId)) manager = manager.removePermissionOverride(Long.parseLong(removedId));
             }
@@ -136,7 +142,4 @@ public final class DiscordChannelManager {
         });
     }
 
-    private static String channelName(UUID groupId) {
-        return "svc-group-" + groupId.toString().substring(0, 8);
-    }
 }

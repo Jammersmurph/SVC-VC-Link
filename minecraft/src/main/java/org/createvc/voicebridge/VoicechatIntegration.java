@@ -7,6 +7,7 @@ import de.maxhenkel.voicechat.api.VoicechatServerApi;
 import de.maxhenkel.voicechat.api.events.EventRegistration;
 import de.maxhenkel.voicechat.api.events.CreateGroupEvent;
 import de.maxhenkel.voicechat.api.events.GroupEvent;
+import de.maxhenkel.voicechat.api.events.RemoveGroupEvent;
 import de.maxhenkel.voicechat.api.events.JoinGroupEvent;
 import de.maxhenkel.voicechat.api.events.LeaveGroupEvent;
 import de.maxhenkel.voicechat.api.events.MicrophonePacketEvent;
@@ -31,6 +32,37 @@ public final class VoicechatIntegration implements VoicechatPlugin {
     private static volatile Consumer<MicrophonePacketEvent> microphonePacketListener = event -> {};
     private static volatile Consumer<VoicechatServerApi> serverApiListener = api -> {};
     private static volatile Consumer<Runnable> groupEventScheduler = Runnable::run;
+    private static volatile java.util.function.Predicate<UUID> groupRetention = id -> false;
+    private static final java.util.Set<UUID> DISCORD_HELD_GROUPS = ConcurrentHashMap.newKeySet();
+    private static volatile VoicechatServerApi activeApi;
+    private static volatile java.util.function.Function<Group, Boolean> persistenceAdapter = SvcGroupPersistence::promote;
+
+    static void setPersistenceAdapter(java.util.function.Function<Group, Boolean> adapter) {
+        persistenceAdapter = adapter == null ? SvcGroupPersistence::promote : adapter;
+    }
+
+    public static void setGroupRetention(java.util.function.Predicate<UUID> retention) {
+        groupRetention = retention == null ? id -> false : retention;
+    }
+
+    /** Called on human Discord voice-state changes; all SVC mutations stay on its server thread. */
+    public static void cleanupRetainedGroups() {
+        VoicechatServerApi api = activeApi;
+        if (api == null) return;
+        groupEventScheduler.accept(() -> {
+            if (activeApi != api) return;
+            for (UUID id : java.util.Set.copyOf(DISCORD_HELD_GROUPS)) {
+                if (PLAYER_GROUPS.containsValue(id) || groupRetention.test(id)) continue;
+                Group group = api.getGroup(id);
+                if (group == null) {
+                    DISCORD_HELD_GROUPS.remove(id);
+                    GROUPS.remove(id);
+                } else {
+                    api.removeGroup(id); // Removal remains cancellable by other plugins.
+                }
+            }
+        });
+    }
 
     /** Queue group reads until after SVC commits its cancellable pre-change events. */
     public static void setGroupEventScheduler(Consumer<Runnable> scheduler) {
@@ -63,6 +95,7 @@ public final class VoicechatIntegration implements VoicechatPlugin {
     @Override
     public void registerEvents(EventRegistration registration) {
         registration.registerEvent(VoicechatServerStartedEvent.class, event -> {
+            activeApi = event.getVoicechat();
             try { serverApiListener.accept(event.getVoicechat()); }
             catch (RuntimeException exception) {
                 System.err.println("[SVC-DVC-Link] Unable to initialize the Discord audio bridge.");
@@ -78,9 +111,33 @@ public final class VoicechatIntegration implements VoicechatPlugin {
         registration.registerEvent(CreateGroupEvent.class, VoicechatIntegration::scheduleGroupRefresh);
         registration.registerEvent(JoinGroupEvent.class, VoicechatIntegration::scheduleGroupRefresh);
         registration.registerEvent(LeaveGroupEvent.class, VoicechatIntegration::scheduleGroupRefresh);
+        registration.registerEvent(RemoveGroupEvent.class, event -> {
+            Group group = event.getGroup();
+            if (group == null) return;
+            UUID id = group.getId();
+            if (groupRetention.test(id)) {
+                boolean managed = DISCORD_HELD_GROUPS.contains(id);
+                if (!group.isPersistent() && persistenceAdapter.apply(group)) {
+                    DISCORD_HELD_GROUPS.add(id);
+                    managed = true;
+                }
+                // SVC only permits cancellation after the group is persistent.
+                // Do not take ownership of groups another plugin made persistent.
+                if (managed && event.cancel()) {
+                    GROUPS.put(id, describe(group));
+                    return;
+                }
+            }
+            groupEventScheduler.accept(() -> {
+                if (event.getVoicechat().getGroup(id) == null) {
+                    DISCORD_HELD_GROUPS.remove(id);
+                    if (GROUPS.remove(id) != null) notifyMembershipChanged();
+                }
+            });
+        });
         registration.registerEvent(PlayerDisconnectedEvent.class, event -> {
             UUID oldGroup = PLAYER_GROUPS.remove(event.getPlayerUuid());
-            if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals)) {
+            if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals) && !groupRetention.test(oldGroup)) {
                 GROUPS.remove(oldGroup);
             }
             notifyMembershipChanged();
@@ -88,6 +145,8 @@ public final class VoicechatIntegration implements VoicechatPlugin {
         registration.registerEvent(VoicechatServerStoppedEvent.class, event -> {
             PLAYER_GROUPS.clear();
             GROUPS.clear();
+            DISCORD_HELD_GROUPS.clear();
+            activeApi = null;
             serverApiListener.accept(null);
             notifyMembershipChanged();
         });
@@ -104,7 +163,8 @@ public final class VoicechatIntegration implements VoicechatPlugin {
             Group group = connection == null ? null : connection.getGroup();
             UUID oldGroup = group == null ? PLAYER_GROUPS.remove(playerId) : PLAYER_GROUPS.put(playerId, group.getId());
             if (group != null) GROUPS.put(group.getId(), describe(group));
-            if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals)) GROUPS.remove(oldGroup);
+            if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals)
+                    && !groupRetention.test(oldGroup)) GROUPS.remove(oldGroup);
             UUID currentGroup = group == null ? null : group.getId();
             if (!java.util.Objects.equals(oldGroup, currentGroup)) notifyMembershipChanged();
         });

@@ -16,6 +16,12 @@ JDA's runtime dependencies are explicitly packaged, except libraries supplied
 by Minecraft (including SLF4J, Gson, JNA and commons-io). When updating JDA,
 inspect its POM and resolved runtime graph and review this list.
 
+`mergedOpus` combines `opus-java-api` and `opus-java-natives` into one module.
+Its native loader uses class-relative resource lookup; putting native resources
+in a separate JPMS module makes them invisible even when a flat-classpath test
+can find them. The build checks same-module ownership and JPMS resource access,
+and runs a real Opus decoder against a 20 ms silence frame.
+
 ## Build checks
 
 Run `gradle clean build --no-daemon` with Java 21 and Gradle 8.10.2.
@@ -27,7 +33,7 @@ In addition to unit tests, this runs:
 - `verifyPackagedRuntime`: extracts the nested libraries from the final JAR
   into an isolated loader with only selected Minecraft-supplied libraries.
   Loads DAVE, checks its supported protocol, allocates/frees native encryption
-  handles, constructs the JDA adapter/builder, loads Opus and constructs Tink's
+  handles, constructs the JDA adapter/builder, decodes an Opus frame and constructs Tink's
   voice cipher. No Discord credentials or network login are used.
 
 These checks do not replace a real dedicated-server startup or an audio test.
@@ -45,7 +51,14 @@ Voice Chat 2.6.27, with the bridge enabled. Both Java 21 and Java 25 runs:
 - Authenticated one configured Discord bot and reached READY.
 - Responded to `svcdvc status` and shut down cleanly.
 
-Token slot 1 was rejected with `InvalidTokenException`; the other bot could
-not see the configured guild. No voice connection or end-to-end audio was
-verified. Correct the local credentials/guild access before audio testing.
-Credentials and Discord configuration were not changed during verification.
+The initial configuration had an invalid token and missing guild access. After
+the operator corrected credentials and approved the bot invites, two bots reached
+READY. Subsequent real-server tests confirmed audio in both directions, channel
+creation/naming, player nicknames after granting Change Nickname, and keeping an
+SVC group available while a human remained in Discord.
+
+Startup now explicitly verifies the Opus decoder and SVC persistence accessor.
+SVC 2.6.27 only allows cancellation of removal for persistent groups. A narrow
+server-side accessor temporarily marks bridge-retained groups persistent, without
+reading or copying their passwords; the bridge removes its retained groups when
+both sides are empty. Existing plugin-created persistent groups are not adopted.

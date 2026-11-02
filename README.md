@@ -6,25 +6,27 @@ Minecraft-first bridge between **Simple Voice Chat** and Discord for Minecraft 1
 
 The `dev` branch contains an experimental NeoForge mod foundation with:
 - Simple Voice Chat group join/leave observation.
-- Local Discord bot token and account-link configuration.
+- Local Discord bot token, guild and category configuration.
 - JDA 6.7.0 gateway startup with DAVE voice encryption (Java 21-compatible JNI implementation).
 - Automatic Discord voice-channel synchronization when SVC group membership changes, with `/svcdvc sync` retained for repair.
 - Persistent mappings for channels owned by the mod.
 - One Discord bot identity per online Minecraft player, with each bot joining its player's SVC group channel.
-- One-way Minecraft-to-Discord voice forwarding using the player's existing Opus frames and a bounded low-latency queue.
+- Minecraft-to-Discord forwarding using existing Opus frames, plus human-only Discord-to-Minecraft audio.
+- Matching group/channel names and temporary, guild-local player nicknames for leased bots.
+- SVC and Discord group retention while human Discord participants remain in the call.
 - Unit tests for identity leasing and channel lifecycle planning.
 - Operator bot/configuration commands, including clickable Discord invite links.
 
 **Verified on the test server:** creating an SVC group creates a Discord voice
-channel, the assigned bot relays Minecraft speech to Discord, and leaving the
-group removes the unused Discord channel. Group creation is tracked separately
-from joining an existing group, as required by the SVC API.
+channel, speech works in both directions, Discord channel names match SVC group
+names, and bots adopt player nicknames after Change Nickname permission is granted.
+Groups stay available in Minecraft after Minecraft members leave if a human
+remains in Discord. Group creation is tracked separately from joining an existing
+group, as required by the SVC API.
 
-**Not yet working/verified in this snapshot:** Discord-to-Minecraft audio,
-player display names/avatars, matching group channel names, Discord-only group
-retention, and Discord participants displayed in Minecraft. These are ongoing
-work, not features of the verified one-way build. Test only in a disposable
-Discord guild.
+**Not implemented yet:** player avatars and Discord participant indicators in
+Minecraft. Retention is for the current server session; non-persistent SVC groups
+are not reconstructed across restarts. Test only in a disposable Discord guild.
 
 ## Runtime and build
 
@@ -32,6 +34,7 @@ Discord guild.
 - Minecraft 1.21.1
 - NeoForge 21.1.256
 - Simple Voice Chat API 2.6.x (server mod required)
+- Group retention uses a server-side persistence accessor tested with Simple Voice Chat 2.6.27; no companion client mod is required.
 - JDA 6.7.0, packaged with NeoForge Jar-in-Jar
 - libdave-jvm 0.2.0 JNI adapter and platform native libraries for Discord's required DAVE encryption
 
@@ -52,7 +55,7 @@ see [packaging and server verification](docs/PACKAGING.md).
 2. Install the built SVC-DVC-Link JAR.
 3. Start once to generate `config/svcdvclink-discord.json`.
 4. Configure one test bot token, the test guild ID, and the ID of the category where generated voice channels should live. Enable the bot's Server Members Intent in the Discord Developer Portal.
-5. Grant the bot Manage Channels, Manage Permissions, and View Channels in the test guild.
+5. Grant the bot Manage Channels, Manage Permissions, View Channels and Change Nickname in the test guild, plus voice Connect/Speak.
 6. Configure the NeoForge server option `enabled = true`, restart, and check `/svcdvc status`.
 7. Join an SVC group with a Minecraft account. The mod should automatically create the corresponding Discord voice channel and connect that player's assigned bot identity.
 8. Speak in Minecraft and verify that the player's bot transmits the audio in the corresponding Discord channel.

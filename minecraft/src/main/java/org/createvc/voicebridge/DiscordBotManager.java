@@ -21,7 +21,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * Discord gateway and per-identity voice-connection lifecycle owned by the Minecraft server.
- * Voice connections are currently silent; audio transport and profile updates are separate milestones.
+ * Each bot can temporarily adopt its leased Minecraft player's guild nickname.
  */
 public final class DiscordBotManager implements AutoCloseable {
     public record AudioMetrics(long received, long sent, long dropped, int queued) {}
@@ -32,7 +32,15 @@ public final class DiscordBotManager implements AutoCloseable {
     });
     private final List<JDA> clients = new ArrayList<>();
     private final List<OpusAudioSendHandler> sendHandlers = new ArrayList<>();
+    private record NicknameKey(int slot, String guildId) {}
+    private final java.util.Map<NicknameKey, BotNicknameLease> nicknameLeases = new java.util.HashMap<>();
+    private final java.util.Map<NicknameKey, String> assignedPlayerNames = new java.util.HashMap<>();
     private volatile boolean closed;
+    private volatile java.util.function.Consumer<String> voiceStateChangeListener = guildId -> {};
+
+    public void setVoiceStateChangeListener(java.util.function.Consumer<String> listener) {
+        voiceStateChangeListener = listener;
+    }
 
     /**
      * Starts bots asynchronously; never block the Minecraft server tick thread.
@@ -44,8 +52,11 @@ public final class DiscordBotManager implements AutoCloseable {
         return CompletableFuture.supplyAsync(() -> {
             // Fail before gateway login if the packaged JNI library cannot load.
             NativeDaveFactory.ensureAvailable();
+            OpusRuntime.ensureDecoderAvailable();
+            System.out.println("[SVC-DVC-Link] Discord receive Opus decoder verified.");
             int started = 0;
             for (int slot = 0; slot < selected.size(); slot++) {
+                int identitySlot = slot;
                 String token = selected.get(slot);
                 if (closed) break;
                 JDA client = null;
@@ -59,6 +70,16 @@ public final class DiscordBotManager implements AutoCloseable {
                             // JDA requires voice-state/member caching to decode individual/combined receive audio.
                             .setMemberCachePolicy(MemberCachePolicy.VOICE)
                             .enableCache(CacheFlag.VOICE_STATE)
+                            .addEventListeners(new net.dv8tion.jda.api.hooks.ListenerAdapter() {
+                                @Override public void onGuildVoiceUpdate(net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent event) {
+                                    if (closed) return;
+                                    if (event.getMember().getIdLong() == event.getJDA().getSelfUser().getIdLong()) {
+                                        refreshNickname(identitySlot, event.getGuild(), event.getChannelJoined() != null);
+                                    } else if (!event.getMember().getUser().isBot()) {
+                                        voiceStateChangeListener.accept(event.getGuild().getId());
+                                    }
+                                }
+                            })
                             .build();
                     client.awaitReady();
                     synchronized (clients) { clients.add(client); }
@@ -121,6 +142,7 @@ public final class DiscordBotManager implements AutoCloseable {
         if (guild != null) {
             guild.getAudioManager().setReceivingHandler(null);
             guild.getAudioManager().closeAudioConnection();
+            refreshNickname(slot, guild, false);
             synchronized (clients) {
                 if (slot >= 0 && slot < sendHandlers.size()) sendHandlers.get(slot).clear();
             }
@@ -140,6 +162,51 @@ public final class DiscordBotManager implements AutoCloseable {
         synchronized (clients) {
             return slot < 0 || slot >= clients.size() ? null : clients.get(slot);
         }
+    }
+
+    /** Guild-local only: do not rename the bot account or affect any other Discord server. */
+    public void setPlayerNickname(int slot, String guildId, String playerName) {
+        JDA client = clientAt(slot);
+        if (closed || client == null || client.getStatus() != JDA.Status.CONNECTED) return;
+        Guild guild = client.getGuildById(guildId);
+        if (guild == null) return;
+        synchronized (clients) {
+            NicknameKey key = new NicknameKey(slot, guildId);
+            if (playerName == null) assignedPlayerNames.remove(key);
+            else assignedPlayerNames.put(key, playerName);
+            var voiceState = guild.getSelfMember().getVoiceState();
+            refreshNickname(slot, guild, voiceState != null && voiceState.getChannel() != null);
+        }
+    }
+
+    private void refreshNickname(int slot, Guild guild, boolean inVoice) {
+        synchronized (clients) {
+            NicknameKey key = new NicknameKey(slot, guild.getId());
+            String playerName = inVoice ? assignedPlayerNames.get(key) : null;
+            BotNicknameLease lease = nicknameLeases.get(key);
+            if (lease == null) {
+                if (playerName == null) return;
+                lease = new BotNicknameLease(guild.getSelfMember().getNickname());
+                nicknameLeases.put(key, lease);
+            }
+            queueNickname(guild, slot, lease, playerName);
+        }
+    }
+
+    private static void queueNickname(Guild guild, int slot, BotNicknameLease lease, String playerName) {
+        lease.assign(playerName).ifPresent(update -> {
+            try {
+                guild.getSelfMember().getManager().setNickname(update.nickname()).queue(ignored -> {}, failure -> {
+                    lease.failed(update);
+                    System.err.println("[SVC-DVC-Link] Nickname update failed for bot slot " + (slot + 1)
+                            + "; check Change Nickname permission.");
+                });
+            } catch (RuntimeException exception) {
+                lease.failed(update);
+                System.err.println("[SVC-DVC-Link] Unable to request nickname update for bot slot " + (slot + 1)
+                        + "; check Change Nickname permission.");
+            }
+        });
     }
 
     public AudioMetrics audioMetrics() {
@@ -192,6 +259,13 @@ public final class DiscordBotManager implements AutoCloseable {
         }
     }
 
+    /** On an unavailable gateway, preserve a known group's call rather than guess it empty. */
+    public boolean retainGroupForDiscord(String guildId, String channelId) {
+        Guild guild = coordinatorGuild(guildId);
+        if (guild == null) return true;
+        return DiscordChannelManager.hasHumanParticipants(guild.getVoiceChannelById(channelId));
+    }
+
     public int connectedClients() {
         synchronized (clients) { return (int) clients.stream().filter(java.util.Objects::nonNull).count(); }
     }
@@ -201,6 +275,15 @@ public final class DiscordBotManager implements AutoCloseable {
         closed = true;
         executor.shutdownNow();
         synchronized (clients) {
+            nicknameLeases.forEach((key, lease) -> {
+                if (key.slot() >= clients.size()) return;
+                JDA client = clients.get(key.slot());
+                if (client == null || client.getStatus() != JDA.Status.CONNECTED) return;
+                Guild guild = client.getGuildById(key.guildId());
+                if (guild != null) queueNickname(guild, key.slot(), lease, null);
+            });
+            nicknameLeases.clear();
+            assignedPlayerNames.clear();
             for (JDA client : clients) if (client != null) client.shutdown();
             for (OpusAudioSendHandler handler : sendHandlers) handler.clear();
             clients.clear();

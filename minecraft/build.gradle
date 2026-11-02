@@ -18,6 +18,7 @@ repositories {
 // module, not separate NeoForge Jar-in-Jar libraries. Do not relocate JNI names.
 configurations {
     daveBundle { transitive = false }
+    opusBundle { transitive = false }
 }
 def mergedDave = tasks.register('mergedDave', Jar) {
     archiveFileName = 'svcdvc-libdave-0.2.0.jar'
@@ -30,12 +31,26 @@ def mergedDave = tasks.register('mergedDave', Jar) {
     reproducibleFileOrder = true
     manifest.attributes('Automatic-Module-Name': 'org.createvc.libdave', 'FMLModType': 'LIBRARY')
 }
+// NativeUtil uses Class.getResourceAsStream: resources must be in its own JPMS
+// module, not a separate resource-only opus-java-natives Jar-in-Jar module.
+def mergedOpus = tasks.register('mergedOpus', Jar) {
+    archiveFileName = 'svcdvc-opus-java-1.1.1.jar'
+    destinationDirectory = layout.buildDirectory.dir('generated/opus')
+    from({ configurations.opusBundle.collect { zipTree(it) } }) {
+        exclude 'META-INF/MANIFEST.MF'
+    }
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+    manifest.attributes('Automatic-Module-Name': 'org.createvc.opus', 'FMLModType': 'LIBRARY')
+}
 dependencies {
     compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.0'
     jarJar(implementation('net.dv8tion:JDA:6.7.0') {
         // Keep opus-java: Discord receive handlers need JDA's decoder even when forwarding raw Opus.
         // Minecraft 1.21.1 strictly pins SLF4J 2.0.9; use its logging API.
         exclude group: 'org.slf4j', module: 'slf4j-api'
+        exclude group: 'club.minnced', module: 'opus-java'
     }) {
         version {
             strictly '[6.7.0]'
@@ -43,7 +58,14 @@ dependencies {
         }
     }
     // Minecraft 1.21.1 does not load ordinary libraries from the classpath automatically.
-    additionalRuntimeClasspath 'net.dv8tion:JDA:6.7.0'
+    additionalRuntimeClasspath('net.dv8tion:JDA:6.7.0') {
+        exclude group: 'club.minnced', module: 'opus-java'
+    }
+    opusBundle 'club.minnced:opus-java-api:1.1.1'
+    opusBundle 'club.minnced:opus-java-natives:1.1.1'
+    implementation files(mergedOpus)
+    jarJar files(mergedOpus)
+    additionalRuntimeClasspath files(mergedOpus)
     ['api', 'adapter-jda', 'impl-jni', 'natives-linux-x86-64', 'natives-win-x86-64', 'natives-darwin'].each {
         daveBundle "moe.kyokobot.libdave:${it}:0.2.0"
     }
@@ -63,8 +85,6 @@ dependencies {
             'com.squareup.okhttp3:okhttp-jvm:5.5.0',
             'com.squareup.okio:okio-jvm:3.18.1',
             'org.jetbrains.kotlin:kotlin-stdlib:2.2.21',
-            'club.minnced:opus-java-api:1.1.1',
-            'club.minnced:opus-java-natives:1.1.1',
             'org.apache.commons:commons-collections4:4.6.0',
             'net.sf.trove4j:core:3.1.0',
             'com.fasterxml.jackson.core:jackson-core:2.22.2',
@@ -98,9 +118,11 @@ tasks.register('verifyBundledDave') {
             def classes = [:]
             def packages = [:]
             def resources = [] as Set
+            def resourceOwners = [:]
             def inspect = { String owner, java.util.zip.ZipFile archive ->
                 archive.entries().findAll { !it.directory }.each { item ->
                     resources.add(item.name)
+                    resourceOwners[item.name] = owner
                     if (item.name.endsWith('.class') && item.name != 'module-info.class' && !item.name.startsWith('META-INF/')) {
                         if (classes.put(item.name, owner) != null) {
                             throw new GradleException("Duplicate bundled class: ${item.name}")
@@ -136,6 +158,7 @@ tasks.register('verifyBundledDave') {
                     'okio/Buffer.class',
                     'kotlin/jvm/internal/Intrinsics.class',
                     'club/minnced/opus/util/OpusLibrary.class',
+                    'club/minnced/opus/util/NativeUtil.class',
                     'org/apache/commons/collections4/map/CaseInsensitiveMap.class',
                     'gnu/trove/map/TLongObjectMap.class',
                     'com/fasterxml/jackson/core/JsonFactory.class',
@@ -145,10 +168,14 @@ tasks.register('verifyBundledDave') {
                     'com/google/protobuf/MessageLite.class',
                     'natives/linux-x86-64/libdave-jvm.so',
                     'natives/win-x86-64/dave-jvm.dll',
-                    'natives/darwin/libdave-jvm.dylib'
+                    'natives/darwin/libdave-jvm.dylib',
+                    'natives/linux-x86-64/libopus.so'
             ]
             required.each {
                 if (!resources.contains(it)) throw new GradleException("Released JAR is missing ${it}")
+            }
+            if (resourceOwners['club/minnced/opus/util/NativeUtil.class'] != resourceOwners['natives/linux-x86-64/libopus.so']) {
+                throw new GradleException('Opus native resource must be in the same module as NativeUtil')
             }
             logger.lifecycle('Verified bundled DAVE classes, native resources and package uniqueness')
         } finally { zip.close() }

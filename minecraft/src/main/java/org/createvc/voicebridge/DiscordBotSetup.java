@@ -13,8 +13,8 @@ import java.util.concurrent.CompletableFuture;
 public final class DiscordBotSetup {
     private static final HttpClient HTTP = HttpClient.newBuilder()
             .connectTimeout(Duration.ofSeconds(10)).followRedirects(HttpClient.Redirect.NEVER).build();
-    // Manage Channels, Manage Roles (channel overrides), View, Connect, Speak, Use VAD.
-    static final long INVITE_PERMISSIONS = 305136656L;
+    // Manage Channels, Manage Roles (channel overrides), View, Connect, Speak, Use VAD, Change Nickname.
+    static final long INVITE_PERMISSIONS = 372245520L;
 
     public record Application(String id) {
         public Application {

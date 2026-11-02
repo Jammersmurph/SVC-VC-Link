@@ -23,6 +23,7 @@ public final class DiscordGroupSynchronizer {
 
     public static void synchronize(Guild guild, DiscordTokenConfig.Data config,
                                    GroupIdentityCoordinator.Snapshot identities,
+                                   Map<UUID, String> groupNames,
                                    List<String> allBotUserIds,
                                    java.util.function.Consumer<Result> completion) {
         if (guild == null) throw new IllegalStateException("No ready bot can access the configured Discord guild");
@@ -68,6 +69,10 @@ public final class DiscordGroupSynchronizer {
             catch (IllegalArgumentException invalid) { failed.incrementAndGet(); continue; }
             if (botsByGroup.containsKey(groupId)) continue;
             String channelId = mappings.get(groupKey);
+            if (DiscordChannelManager.hasHumanParticipants(guild.getVoiceChannelById(channelId))) {
+                skipped.incrementAndGet();
+                continue;
+            }
             pending.incrementAndGet();
             DiscordChannelManager.deleteMappedChannel(guild, channelId, ignored -> {
                 synchronized (mappings) {
@@ -89,6 +94,7 @@ public final class DiscordGroupSynchronizer {
                 // All configured bot identities are the complete set of overrides this mod manages.
                 pending.incrementAndGet();
                 DiscordChannelManager.synchronizePrivateGroupMembers(guild, existingChannelId,
+                        BridgeDisplayNames.channelName(groupNames.get(entry.getKey()), entry.getKey()),
                         managedBotIds, desiredBotIds, () -> {
                             updated.incrementAndGet();
                             finishOne.run();
@@ -97,6 +103,7 @@ public final class DiscordGroupSynchronizer {
             }
             pending.incrementAndGet();
             DiscordChannelManager.createPrivateGroupChannel(guild, config.categoryId, entry.getKey(),
+                    groupNames.get(entry.getKey()),
                     desiredBotIds, channel -> {
                         synchronized (mappings) {
                             mappings.put(groupKey, channel.getId());

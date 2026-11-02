@@ -38,6 +38,8 @@ class VoicechatIntegrationTest {
             }
         });
         VoicechatIntegration.setServerApiListener(ignored -> {});
+        VoicechatIntegration.setGroupRetention(null);
+        VoicechatIntegration.setPersistenceAdapter(null);
         dispatch(VoicechatServerStoppedEvent.class, proxy(VoicechatServerStoppedEvent.class, Map.of()));
         VoicechatIntegration.setMembershipChangeListener(changes::incrementAndGet);
         VoicechatIntegration.setGroupEventScheduler(pending::add);
@@ -49,6 +51,8 @@ class VoicechatIntegrationTest {
     @AfterEach
     void cleanup() {
         VoicechatIntegration.setMembershipChangeListener(null);
+        VoicechatIntegration.setGroupRetention(null);
+        VoicechatIntegration.setPersistenceAdapter(null);
         VoicechatIntegration.setGroupEventScheduler(Runnable::run);
         dispatch(VoicechatServerStoppedEvent.class, proxy(VoicechatServerStoppedEvent.class, Map.of()));
     }
@@ -93,6 +97,51 @@ class VoicechatIntegrationTest {
         assertTrue(VoicechatIntegration.snapshot().isEmpty());
         assertTrue(VoicechatIntegration.groupSnapshot().isEmpty());
         assertEquals(3, changes.get());
+    }
+
+    @Test
+    void discordHumansRetainEmptySvcGroupUntilTheLastHumanLeaves() {
+        var persistent = new java.util.concurrent.atomic.AtomicBoolean();
+        UUID groupId = UUID.randomUUID();
+        Group group = proxy(Group.class, Map.of("getId", () -> groupId, "getName", () -> "Retained group",
+                "hasPassword", () -> false, "isHidden", () -> false, "isPersistent", persistent::get,
+                "getType", () -> Group.Type.NORMAL));
+        VoicechatIntegration.setPersistenceAdapter(candidate -> { persistent.set(true); return true; });
+        var registeredGroup = new AtomicReference<>(group);
+        var humansPresent = new java.util.concurrent.atomic.AtomicBoolean(true);
+        var canceled = new java.util.concurrent.atomic.AtomicBoolean();
+        VoicechatIntegration.setGroupRetention(id -> humansPresent.get());
+        api = proxy(VoicechatServerApi.class, Map.of(
+                "getConnectionOf", () -> connection,
+                "getGroup", registeredGroup::get,
+                "removeGroup", () -> {
+                    dispatch(RemoveGroupEvent.class, proxy(RemoveGroupEvent.class, Map.of(
+                            "getGroup", () -> group, "getVoicechat", () -> api)));
+                    registeredGroup.set(null);
+                    return true;
+                }));
+        dispatch(VoicechatServerStartedEvent.class, proxy(VoicechatServerStartedEvent.class, Map.of("getVoicechat", () -> api)));
+        dispatch(CreateGroupEvent.class, event(CreateGroupEvent.class, group));
+        actualGroup.set(group);
+        drain();
+        dispatch(LeaveGroupEvent.class, event(LeaveGroupEvent.class, group));
+        actualGroup.set(null);
+        dispatch(RemoveGroupEvent.class, proxy(RemoveGroupEvent.class, Map.of(
+                "getGroup", () -> group,
+                "cancel", () -> { canceled.set(persistent.get()); return persistent.get(); })));
+        drain();
+        assertTrue(canceled.get());
+        assertTrue(persistent.get());
+        assertTrue(VoicechatIntegration.snapshot().isEmpty());
+        assertTrue(VoicechatIntegration.groupSnapshot().containsKey(group.getId()));
+        VoicechatIntegration.cleanupRetainedGroups();
+        drain();
+        assertNotNull(registeredGroup.get());
+        humansPresent.set(false);
+        VoicechatIntegration.cleanupRetainedGroups();
+        drain();
+        assertNull(registeredGroup.get());
+        assertFalse(VoicechatIntegration.groupSnapshot().containsKey(group.getId()));
     }
 
     private void drain() { while (!pending.isEmpty()) pending.remove().run(); }
