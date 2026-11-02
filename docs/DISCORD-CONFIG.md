@@ -14,6 +14,7 @@ Example:
     "SECOND_BOT_TOKEN",
     "THIRD_BOT_TOKEN"
   ],
+  "channelMappings": {},
   "playerLinks": {
     "MINECRAFT_PLAYER_UUID": "DISCORD_USER_ID"
   }
@@ -45,3 +46,6 @@ Commands require operator permission level 3. A core mod JAR update still requir
 
 
 `playerLinks` is an explicit mapping from Minecraft UUIDs to Discord user IDs. UUIDs must be valid and Discord IDs must be numeric snowflakes. A Discord account may only be linked to one Minecraft account. This is currently an administrator-managed mapping, not a self-service verified account-link flow; do not populate it based solely on a player's claim.
+
+
+`channelMappings` is maintained by the mod once channel provisioning is wired: it stores SVC group UUIDs against Discord voice-channel IDs so the mod can recover ownership and clean up only channels it created. Do not manually point this map at channels you do not want the mod to manage. The map is persisted atomically while preserving bot tokens and account links.
