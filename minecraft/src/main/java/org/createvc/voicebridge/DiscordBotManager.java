@@ -42,7 +42,8 @@ public final class DiscordBotManager implements AutoCloseable {
                     started++;
                 } catch (Exception exception) {
                     // Never include exception messages here; third-party messages may include secrets.
-                    System.err.println("[SVC-DVC-Link] Discord bot gateway initialization failed for slot " + (started + 1));
+                    synchronized (clients) { clients.add(null); }
+                    System.err.println("[SVC-DVC-Link] Discord bot gateway initialization failed for token slot " + (started + 1));
                 }
             }
             return started;
@@ -52,14 +53,15 @@ public final class DiscordBotManager implements AutoCloseable {
     /** Discord bot account IDs in stable token-slot order. */
     public List<String> botUserIds() {
         synchronized (clients) {
-            return clients.stream().map(client -> client.getSelfUser().getId()).toList();
+            return clients.stream().map(client -> client == null || client.getStatus() != JDA.Status.CONNECTED
+                    ? "" : client.getSelfUser().getId()).toList();
         }
     }
 
     /** READY means the Discord gateway completed authentication and initial synchronization. */
     public int readyClients() {
         synchronized (clients) {
-            return (int) clients.stream().filter(client -> client.getStatus() == JDA.Status.CONNECTED).count();
+            return (int) clients.stream().filter(client -> client != null && client.getStatus() == JDA.Status.CONNECTED).count();
         }
     }
 
@@ -85,7 +87,7 @@ public final class DiscordBotManager implements AutoCloseable {
     }
 
     public int connectedClients() {
-        synchronized (clients) { return clients.size(); }
+        synchronized (clients) { return (int) clients.stream().filter(java.util.Objects::nonNull).count(); }
     }
 
     @Override
@@ -93,7 +95,7 @@ public final class DiscordBotManager implements AutoCloseable {
         closed = true;
         executor.shutdownNow();
         synchronized (clients) {
-            for (JDA client : clients) client.shutdown();
+            for (JDA client : clients) if (client != null) client.shutdown();
             clients.clear();
         }
         try { executor.awaitTermination(3, TimeUnit.SECONDS); }
