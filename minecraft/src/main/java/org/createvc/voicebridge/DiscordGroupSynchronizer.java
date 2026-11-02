@@ -35,11 +35,15 @@ public final class DiscordGroupSynchronizer {
         }
 
         Map<String, String> mappings = new HashMap<>(config.channelMappings);
+        List<String> managedBotIds = allBotUserIds.stream()
+                .filter(id -> id != null && id.matches("[0-9]{17,20}")).distinct().toList();
         Map<UUID, List<String>> botsByGroup = new HashMap<>();
         for (GroupIdentityCoordinator.Assignment assignment : identities.assignments()) {
             if (assignment.slot() >= 0 && assignment.slot() < allBotUserIds.size()) {
-                botsByGroup.computeIfAbsent(assignment.groupId(), ignored -> new ArrayList<>())
-                        .add(allBotUserIds.get(assignment.slot()));
+                String botId = allBotUserIds.get(assignment.slot());
+                if (botId != null && botId.matches("[0-9]{17,20}")) {
+                    botsByGroup.computeIfAbsent(assignment.groupId(), ignored -> new ArrayList<>()).add(botId);
+                }
             }
         }
 
@@ -82,7 +86,7 @@ public final class DiscordGroupSynchronizer {
                 // All configured bot identities are the complete set of overrides this mod manages.
                 pending.incrementAndGet();
                 DiscordChannelManager.synchronizePrivateGroupMembers(guild, existingChannelId,
-                        allBotUserIds, desiredBotIds, () -> {
+                        managedBotIds, desiredBotIds, () -> {
                             updated.incrementAndGet();
                             finishOne.run();
                         }, error -> { failed.incrementAndGet(); finishOne.run(); });
