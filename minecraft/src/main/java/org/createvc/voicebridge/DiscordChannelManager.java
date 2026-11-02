@@ -123,7 +123,9 @@ public final class DiscordChannelManager {
                 onFailure.accept(new IllegalStateException("Unable to resolve all desired channel members; permissions unchanged.", lookupError));
                 return;
             }
-            var manager = channel.getManager();
+            var manager = channel.getManager()
+                    // Remove legacy @everyone overrides so human access inherits from the configured category.
+                    .removePermissionOverride(guild.getPublicRole());
             for (String removedId : previous) {
                 if (!desired.contains(removedId)) manager = manager.removePermissionOverride(Long.parseLong(removedId));
             }
