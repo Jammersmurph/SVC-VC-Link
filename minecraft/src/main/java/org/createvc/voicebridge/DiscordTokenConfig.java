@@ -32,6 +32,8 @@ public final class DiscordTokenConfig {
 
     public static final class Data {
         public String guildId = "";
+        /** Discord category snowflake under which SVC group voice channels are created. */
+        public String categoryId = "";
         public List<String> botTokens = new ArrayList<>();
         /** Explicit account links: Minecraft UUID string -> Discord user snowflake. */
         public Map<String, String> playerLinks = new HashMap<>();
@@ -68,11 +70,14 @@ public final class DiscordTokenConfig {
         } catch (JsonParseException exception) {
             throw new IOException("Invalid Discord token config JSON (contents hidden)", exception);
         }
-        if (data == null || data.botTokens == null || data.guildId == null || data.playerLinks == null || data.channelMappings == null || data.channelMembers == null) {
+        if (data == null || data.botTokens == null || data.guildId == null || data.categoryId == null || data.playerLinks == null || data.channelMappings == null || data.channelMembers == null) {
             throw new IOException("Discord token config must contain guildId and botTokens");
         }
         if (!data.guildId.isBlank() && !data.guildId.matches("[0-9]{17,20}")) {
             throw new IOException("Invalid Discord guild ID");
+        }
+        if (!data.categoryId.isBlank() && !data.categoryId.matches("[0-9]{17,20}")) {
+            throw new IOException("Invalid Discord category ID");
         }
         Set<String> unique = new HashSet<>();
         List<String> cleaned = new ArrayList<>();
