@@ -121,6 +121,10 @@ public final class DiscordTokenConfig {
             }
             validMembers.put(entry.getKey(), List.copyOf(ids));
         }
+        Set<String> ownedChannelIds = new HashSet<>(validChannels.values());
+        if (!ownedChannelIds.containsAll(validMembers.keySet())) {
+            throw new IOException("channelMembers contains a channel not owned in channelMappings");
+        }
         data.channelMembers = Map.copyOf(validMembers);
         return data;
     }
@@ -154,6 +158,9 @@ public final class DiscordTokenConfig {
     public static void saveChannelState(Map<String, String> mappings, Map<String, List<String>> members) throws IOException {
         Data data = load();
         data.channelMappings = Map.copyOf(mappings);
+        if (!new HashSet<>(mappings.values()).containsAll(members.keySet())) {
+            throw new IOException("Channel member state references a channel not owned by this mod");
+        }
         Map<String, List<String>> safeMembers = new HashMap<>();
         members.forEach((channel, ids) -> safeMembers.put(channel, List.copyOf(ids)));
         data.channelMembers = Map.copyOf(safeMembers);
