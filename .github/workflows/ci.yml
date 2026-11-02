@@ -3,6 +3,7 @@ on:
   push:
     branches: [main, dev]
   pull_request:
+  workflow_dispatch:
 jobs:
   discord:
     runs-on: ubuntu-latest
@@ -33,3 +34,11 @@ jobs:
         with:
           gradle-version: '8.10.2'
       - run: gradle build --no-daemon
+      - name: Upload test-server mod JAR
+        if: ${{ success() && (github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch') }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: svc-dvc-link-neoforge-1.21.1-${{ github.sha }}
+          path: minecraft/build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 14
