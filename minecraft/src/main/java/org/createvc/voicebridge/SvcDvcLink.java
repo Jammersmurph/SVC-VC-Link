@@ -26,6 +26,7 @@ public final class SvcDvcLink {
         container.registerConfig(ModConfig.Type.SERVER, BridgeConfig.SPEC);
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
+        VoicechatIntegration.setMembershipChangeListener(this::scheduleAutomaticSync);
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
     }
 
@@ -105,6 +106,32 @@ public final class SvcDvcLink {
             System.err.println("[SVC-DVC-Link] Unable to create local Discord configuration.");
         }
         if (BridgeConfig.ENABLED.get()) reloadBots();
+    }
+
+    private void scheduleAutomaticSync() {
+        // SVC callbacks can run on voice threads; defer Discord work away from the event callback.
+        java.util.concurrent.CompletableFuture.runAsync(this::synchronizeAutomatically);
+    }
+
+    private void synchronizeAutomatically() {
+        try {
+            DiscordTokenConfig.Data data = DiscordTokenConfig.load();
+            DiscordBotManager manager = bots;
+            if (!BridgeConfig.ENABLED.get() || manager == null || data.botTokens.isEmpty()) return;
+            var botIds = manager.botUserIds();
+            // Do not create partially-permissioned channels while configured bot sessions are still starting.
+            if (botIds.size() < Math.min(data.botTokens.size(), BridgeConfig.MAX_IDENTITIES.get())
+                    || botIds.stream().anyMatch(String::isBlank)) return;
+            var guild = manager.coordinatorGuild(data.guildId);
+            if (guild == null) return;
+            var state = identitySnapshot();
+            DiscordGroupSynchronizer.synchronize(guild, data, state, botIds, result ->
+                    System.out.println("[SVC-DVC-Link] Automatic group sync: created=" + result.created()
+                            + ", deleted=" + result.deleted() + ", updated=" + result.updated()
+                            + ", skipped=" + result.skipped() + ", failed=" + result.failed()));
+        } catch (IOException | IllegalStateException exception) {
+            System.err.println("[SVC-DVC-Link] Automatic group synchronization could not start; check configuration and logs.");
+        }
     }
 
     private synchronized GroupIdentityCoordinator.Snapshot identitySnapshot() {
