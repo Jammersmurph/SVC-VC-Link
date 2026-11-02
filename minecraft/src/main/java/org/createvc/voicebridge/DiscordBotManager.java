@@ -49,6 +49,13 @@ public final class DiscordBotManager implements AutoCloseable {
         }, executor);
     }
 
+    /** Discord bot account IDs in stable token-slot order. */
+    public List<String> botUserIds() {
+        synchronized (clients) {
+            return clients.stream().map(client -> client.getSelfUser().getId()).toList();
+        }
+    }
+
     /** READY means the Discord gateway completed authentication and initial synchronization. */
     public int readyClients() {
         synchronized (clients) {
