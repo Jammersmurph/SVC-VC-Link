@@ -13,7 +13,10 @@ Example:
     "FIRST_BOT_TOKEN",
     "SECOND_BOT_TOKEN",
     "THIRD_BOT_TOKEN"
-  ]
+  ],
+  "playerLinks": {
+    "MINECRAFT_PLAYER_UUID": "DISCORD_USER_ID"
+  }
 }
 ```
 
@@ -39,3 +42,6 @@ The gateway manager reports the number of JDA instances it initialized; that num
 - `/svcdvc status` — show how many gateway instances have been initialized (not how many have authenticated).
 
 Commands require operator permission level 3. A core mod JAR update still requires a Minecraft restart; these commands only reload configuration and Discord gateway sessions. The existing NeoForge `enabled` server config must be enabled for bot connections.
+
+
+`playerLinks` is an explicit mapping from Minecraft UUIDs to Discord user IDs. UUIDs must be valid and Discord IDs must be numeric snowflakes. A Discord account may only be linked to one Minecraft account. This is currently an administrator-managed mapping, not a self-service verified account-link flow; do not populate it based solely on a player's claim.
