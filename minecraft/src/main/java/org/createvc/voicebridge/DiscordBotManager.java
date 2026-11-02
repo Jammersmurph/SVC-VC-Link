@@ -70,7 +70,7 @@ public final class DiscordBotManager implements AutoCloseable {
         if (guildId == null || !guildId.matches("[0-9]{17,20}")) return 0;
         synchronized (clients) {
             return (int) clients.stream().filter(client ->
-                    client.getStatus() == JDA.Status.CONNECTED && client.getGuildById(guildId) != null).count();
+                    client != null && client.getStatus() == JDA.Status.CONNECTED && client.getGuildById(guildId) != null).count();
         }
     }
 
@@ -79,7 +79,7 @@ public final class DiscordBotManager implements AutoCloseable {
         if (guildId == null || !guildId.matches("[0-9]{17,20}")) return null;
         synchronized (clients) {
             return clients.stream()
-                    .filter(client -> client.getStatus() == JDA.Status.CONNECTED)
+                    .filter(client -> client != null && client.getStatus() == JDA.Status.CONNECTED)
                     .map(client -> client.getGuildById(guildId))
                     .filter(java.util.Objects::nonNull)
                     .findFirst().orElse(null);
