@@ -37,6 +37,8 @@ public final class DiscordTokenConfig {
         public Map<String, String> playerLinks = new HashMap<>();
         /** SVC group UUID -> Discord voice channel snowflake, persisted for cleanup/recovery. */
         public Map<String, String> channelMappings = new HashMap<>();
+        /** Discord member IDs granted access per owned voice channel. */
+        public Map<String, List<String>> channelMembers = new HashMap<>();
     }
 
     public static Path path() {
@@ -66,7 +68,7 @@ public final class DiscordTokenConfig {
         } catch (JsonParseException exception) {
             throw new IOException("Invalid Discord token config JSON (contents hidden)", exception);
         }
-        if (data == null || data.botTokens == null || data.guildId == null || data.playerLinks == null || data.channelMappings == null) {
+        if (data == null || data.botTokens == null || data.guildId == null || data.playerLinks == null || data.channelMappings == null || data.channelMembers == null) {
             throw new IOException("Discord token config must contain guildId and botTokens");
         }
         if (!data.guildId.isBlank() && !data.guildId.matches("[0-9]{17,20}")) {
@@ -107,6 +109,19 @@ public final class DiscordTokenConfig {
             validChannels.put(entry.getKey(), channelId);
         }
         data.channelMappings = Map.copyOf(validChannels);
+        Map<String, List<String>> validMembers = new HashMap<>();
+        for (Map.Entry<String, List<String>> entry : data.channelMembers.entrySet()) {
+            if (!entry.getKey().matches("[0-9]{17,20}") || entry.getValue() == null) {
+                throw new IOException("Invalid channelMembers entry");
+            }
+            List<String> ids = new ArrayList<>();
+            for (String id : entry.getValue()) {
+                if (id == null || !id.matches("[0-9]{17,20}")) throw new IOException("Invalid Discord user ID in channelMembers");
+                if (!ids.contains(id)) ids.add(id);
+            }
+            validMembers.put(entry.getKey(), List.copyOf(ids));
+        }
+        data.channelMembers = Map.copyOf(validMembers);
         return data;
     }
 
@@ -132,6 +147,23 @@ public final class DiscordTokenConfig {
             catch (java.nio.file.AtomicMoveNotSupportedException exception) {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
             }
+            restrictPermissions(target);
+        } finally { Files.deleteIfExists(temporary); }
+    }
+
+    public static void saveChannelState(Map<String, String> mappings, Map<String, List<String>> members) throws IOException {
+        Data data = load();
+        data.channelMappings = Map.copyOf(mappings);
+        Map<String, List<String>> safeMembers = new HashMap<>();
+        members.forEach((channel, ids) -> safeMembers.put(channel, List.copyOf(ids)));
+        data.channelMembers = Map.copyOf(safeMembers);
+        Path target = path();
+        Path temporary = Files.createTempFile(target.getParent(), "svcdvclink-", ".tmp");
+        try {
+            Files.writeString(temporary, GSON.toJson(data) + System.lineSeparator(), StandardCharsets.UTF_8);
+            restrictPermissions(temporary);
+            try { Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
+            catch (java.nio.file.AtomicMoveNotSupportedException exception) { Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING); }
             restrictPermissions(target);
         } finally { Files.deleteIfExists(temporary); }
     }
