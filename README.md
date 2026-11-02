@@ -12,7 +12,7 @@ The `dev` branch contains an experimental NeoForge mod foundation with:
 - Persistent mappings for channels owned by the mod.
 - Unit tests for identity leasing and channel lifecycle planning.
 
-**Not implemented yet:** Discord voice connections for the individual player bots, bidirectional audio transport, automatic event-driven channel sync, profile/avatar updates, and Discord participants displayed in the Minecraft SVC UI. The current channel sync is an experimental manual operation; test it only in a disposable Discord guild.
+**Not implemented yet:** Discord voice connections for the individual player bots, bidirectional audio transport, automatic event-driven channel sync, profile/avatar updates, and Discord participants displayed in the Minecraft SVC UI. Channel synchronization is experimental and event-driven; `/svcdvc sync` is also available for manual repair. Test only in a disposable Discord guild.
 
 ## Runtime and build
 
