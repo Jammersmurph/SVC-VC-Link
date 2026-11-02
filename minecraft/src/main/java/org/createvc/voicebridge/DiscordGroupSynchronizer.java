@@ -27,6 +27,12 @@ public final class DiscordGroupSynchronizer {
                                    Map<UUID, UUID> playerGroups,
                                    java.util.function.Consumer<Result> completion) {
         if (guild == null) throw new IllegalStateException("No ready bot can access the configured Discord guild");
+        if (config.categoryId == null || config.categoryId.isBlank()) {
+            throw new IllegalStateException("Set categoryId in svcdvclink-discord.json before synchronizing groups");
+        }
+        if (guild.getCategoryById(config.categoryId) == null) {
+            throw new IllegalStateException("Configured categoryId does not identify a category in the selected Discord guild");
+        }
         if (!RUNNING.compareAndSet(false, true)) {
             throw new IllegalStateException("A Discord group synchronization is already running");
         }
@@ -91,7 +97,7 @@ public final class DiscordGroupSynchronizer {
                 continue;
             }
             pending.incrementAndGet();
-            DiscordChannelManager.createPrivateGroupChannel(guild, groupId, users, channel -> {
+            DiscordChannelManager.createPrivateGroupChannel(guild, config.categoryId, groupId, users, channel -> {
                 synchronized (mappings) {
                     mappings.put(key, channel.getId());
                     channelMembers.put(channel.getId(), users);
