@@ -56,7 +56,7 @@ tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
 tasks.register('verifyBundledDave') {
     dependsOn tasks.named('jarJar')
     doLast {
-        def output = tasks.named('jarJar').get().archiveFile.get().asFile
+        def output = tasks.named('jar').get().archiveFile.get().asFile
         def zip = new java.util.zip.ZipFile(output)
         try {
             def nested = zip.entries().findAll { !it.directory && it.name.endsWith('.jar') && it.name.startsWith('META-INF/jarjar/') }
