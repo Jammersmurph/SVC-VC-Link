@@ -3,6 +3,7 @@ package org.createvc.voicebridge;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.audio.AudioModuleConfig;
+import net.dv8tion.jda.api.audio.AudioReceiveHandler;
 import moe.kyokobot.libdave.NativeDaveFactory;
 import moe.kyokobot.libdave.jda.LDJDADaveSessionFactory;
 import net.dv8tion.jda.api.requests.GatewayIntent;
@@ -94,12 +95,23 @@ public final class DiscordBotManager implements AutoCloseable {
         return true;
     }
 
+    /** Install or remove the receive handler for the bot selected to relay its group's Discord audio. */
+    public boolean setReceivingHandler(int slot, String guildId, AudioReceiveHandler handler) {
+        JDA client = clientAt(slot);
+        if (client == null || client.getStatus() != JDA.Status.CONNECTED) return false;
+        Guild guild = client.getGuildById(guildId);
+        if (guild == null) return false;
+        guild.getAudioManager().setReceivingHandler(handler);
+        return true;
+    }
+
     /** Disconnect a player identity when its Minecraft player leaves every SVC group. */
     public void disconnectVoice(int slot, String guildId) {
         JDA client = clientAt(slot);
         if (client == null || client.getStatus() != JDA.Status.CONNECTED) return;
         Guild guild = client.getGuildById(guildId);
         if (guild != null) {
+            guild.getAudioManager().setReceivingHandler(null);
             guild.getAudioManager().closeAudioConnection();
             synchronized (clients) {
                 if (slot >= 0 && slot < sendHandlers.size()) sendHandlers.get(slot).clear();
