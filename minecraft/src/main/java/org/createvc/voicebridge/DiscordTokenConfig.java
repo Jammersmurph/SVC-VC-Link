@@ -34,13 +34,9 @@ public final class DiscordTokenConfig {
         public String guildId = "";
         /** Discord category snowflake under which SVC group voice channels are created. */
         public String categoryId = "";
-        /** Temporary legacy field; scheduled for removal when bot identity routing replaces account linking. */
-        @Deprecated public Map<String, String> playerLinks = new HashMap<>();
         public List<String> botTokens = new ArrayList<>();
         /** SVC group UUID -> Discord voice channel snowflake, persisted for cleanup/recovery. */
         public Map<String, String> channelMappings = new HashMap<>();
-        /** Internal legacy permission snapshot; replaced by live bot-slot membership reconciliation. */
-        @Deprecated public Map<String, List<String>> channelMembers = new HashMap<>();
     }
 
     public static Path path() {
@@ -70,7 +66,7 @@ public final class DiscordTokenConfig {
         } catch (JsonParseException exception) {
             throw new IOException("Invalid Discord token config JSON (contents hidden)", exception);
         }
-        if (data == null || data.botTokens == null || data.guildId == null || data.categoryId == null || data.channelMappings == null || data.playerLinks == null || data.channelMembers == null) {
+        if (data == null || data.botTokens == null || data.guildId == null || data.categoryId == null || data.channelMappings == null) {
             throw new IOException("Discord token config must contain guildId and botTokens");
         }
         if (!data.guildId.isBlank() && !data.guildId.matches("[0-9]{17,20}")) {
@@ -89,13 +85,6 @@ public final class DiscordTokenConfig {
             cleaned.add(token);
         }
         data.botTokens = List.copyOf(cleaned);
-        Map<String, String> validLinks = new HashMap<>();
-        for (Map.Entry<String, String> entry : data.playerLinks.entrySet()) {
-            try { UUID.fromString(entry.getKey()); } catch (IllegalArgumentException exception) { throw new IOException("Invalid legacy Minecraft UUID in playerLinks"); }
-            if (entry.getValue() == null || !entry.getValue().matches("[0-9]{17,20}")) throw new IOException("Invalid legacy Discord user ID");
-            validLinks.put(entry.getKey(), entry.getValue());
-        }
-        data.playerLinks = Map.copyOf(validLinks);
         Map<String, String> validChannels = new HashMap<>();
         Set<String> uniqueChannelIds = new HashSet<>();
         for (Map.Entry<String, String> entry : data.channelMappings.entrySet()) {
@@ -109,12 +98,6 @@ public final class DiscordTokenConfig {
             validChannels.put(entry.getKey(), channelId);
         }
         data.channelMappings = Map.copyOf(validChannels);
-        Map<String, List<String>> validMembers = new HashMap<>();
-        for (Map.Entry<String, List<String>> entry : data.channelMembers.entrySet()) {
-            if (!entry.getKey().matches("[0-9]{17,20}") || entry.getValue() == null) throw new IOException("Invalid legacy channelMembers entry");
-            validMembers.put(entry.getKey(), List.copyOf(entry.getValue()));
-        }
-        data.channelMembers = Map.copyOf(validMembers);
         return data;
     }
 
@@ -140,22 +123,6 @@ public final class DiscordTokenConfig {
             catch (java.nio.file.AtomicMoveNotSupportedException exception) {
                 Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
             }
-            restrictPermissions(target);
-        } finally { Files.deleteIfExists(temporary); }
-    }
-
-    /** Legacy persistence retained until live bot identity reconciliation replaces it. */
-    public static void saveChannelState(Map<String, String> mappings, Map<String, List<String>> members) throws IOException {
-        Data data = load();
-        data.channelMappings = Map.copyOf(mappings);
-        data.channelMembers = Map.copyOf(members);
-        Path target = path();
-        Path temporary = Files.createTempFile(target.getParent(), "svcdvclink-", ".tmp");
-        try {
-            Files.writeString(temporary, GSON.toJson(data) + System.lineSeparator(), StandardCharsets.UTF_8);
-            restrictPermissions(temporary);
-            try { Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
-            catch (java.nio.file.AtomicMoveNotSupportedException exception) { Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING); }
             restrictPermissions(target);
         } finally { Files.deleteIfExists(temporary); }
     }
