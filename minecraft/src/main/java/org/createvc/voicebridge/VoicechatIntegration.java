@@ -21,6 +21,19 @@ public final class VoicechatIntegration implements VoicechatPlugin {
 
     private static final Map<UUID, UUID> PLAYER_GROUPS = new ConcurrentHashMap<>();
     private static final Map<UUID, GroupInfo> GROUPS = new ConcurrentHashMap<>();
+    private static volatile Runnable membershipChangeListener = () -> {};
+
+    /** Register the bridge reconciliation callback; callbacks must remain non-blocking. */
+    public static void setMembershipChangeListener(Runnable listener) {
+        membershipChangeListener = listener == null ? () -> {} : listener;
+    }
+
+    private static void notifyMembershipChanged() {
+        try { membershipChangeListener.run(); }
+        catch (RuntimeException exception) {
+            System.err.println("[SVC-DVC-Link] Membership-change callback failed.");
+        }
+    }
 
     @Override
     public String getPluginId() { return SvcDvcLink.MOD_ID; }
@@ -33,6 +46,7 @@ public final class VoicechatIntegration implements VoicechatPlugin {
             Group group = event.getGroup();
             PLAYER_GROUPS.put(player, group.getId());
             GROUPS.put(group.getId(), describe(group));
+            notifyMembershipChanged();
         });
         registration.registerEvent(LeaveGroupEvent.class, event -> {
             if (event.getConnection() == null) return;
@@ -41,16 +55,19 @@ public final class VoicechatIntegration implements VoicechatPlugin {
             if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals)) {
                 GROUPS.remove(oldGroup);
             }
+            notifyMembershipChanged();
         });
         registration.registerEvent(PlayerDisconnectedEvent.class, event -> {
             UUID oldGroup = PLAYER_GROUPS.remove(event.getPlayerUuid());
             if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals)) {
                 GROUPS.remove(oldGroup);
             }
+            notifyMembershipChanged();
         });
         registration.registerEvent(VoicechatServerStoppedEvent.class, event -> {
             PLAYER_GROUPS.clear();
             GROUPS.clear();
+            notifyMembershipChanged();
         });
     }
 
