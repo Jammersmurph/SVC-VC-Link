@@ -3,6 +3,7 @@ package org.createvc.voicebridge;
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.requests.GatewayIntent;
+import net.dv8tion.jda.api.entities.Guild;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -61,6 +62,18 @@ public final class DiscordBotManager implements AutoCloseable {
         synchronized (clients) {
             return (int) clients.stream().filter(client ->
                     client.getStatus() == JDA.Status.CONNECTED && client.getGuildById(guildId) != null).count();
+        }
+    }
+
+    /** Returns the first ready bot's guild as the single channel-management identity. */
+    public Guild coordinatorGuild(String guildId) {
+        if (guildId == null || !guildId.matches("[0-9]{17,20}")) return null;
+        synchronized (clients) {
+            return clients.stream()
+                    .filter(client -> client.getStatus() == JDA.Status.CONNECTED)
+                    .map(client -> client.getGuildById(guildId))
+                    .filter(java.util.Objects::nonNull)
+                    .findFirst().orElse(null);
         }
     }
 
