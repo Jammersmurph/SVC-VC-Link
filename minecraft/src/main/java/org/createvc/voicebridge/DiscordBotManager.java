@@ -88,6 +88,7 @@ public final class DiscordBotManager implements AutoCloseable {
         if (handler == null) return false;
         audio.setSendingHandler(handler);
         if (audio.getConnectedChannel() != null && audio.getConnectedChannel().getId().equals(channelId)) return true;
+        handler.clear();
         audio.openAudioConnection(channel);
         return true;
     }
@@ -97,7 +98,12 @@ public final class DiscordBotManager implements AutoCloseable {
         JDA client = clientAt(slot);
         if (client == null || client.getStatus() != JDA.Status.CONNECTED) return;
         Guild guild = client.getGuildById(guildId);
-        if (guild != null) guild.getAudioManager().closeAudioConnection();
+        if (guild != null) {
+            guild.getAudioManager().closeAudioConnection();
+            synchronized (clients) {
+                if (slot >= 0 && slot < sendHandlers.size()) sendHandlers.get(slot).clear();
+            }
+        }
     }
 
     /** Enqueue one player's pre-encoded SVC frame for that player's Discord bot identity. */
