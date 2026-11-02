@@ -69,9 +69,10 @@ public final class SvcDvcLink {
                         }
                         var identityState = identitySnapshot();
                         DiscordGroupSynchronizer.synchronize(guild, data, identityState,
-                                bots.botUserIds(), result -> System.out.println("[SVC-DVC-Link] Group sync: created="
-                                        + result.created() + ", deleted=" + result.deleted() + ", updated="
-                                        + result.updated() + ", skipped=" + result.skipped() + ", failed=" + result.failed()));
+                                bots.botUserIds(), result -> {
+                                    logSyncResult("Manual", result);
+                                    synchronizeBotVoiceAssignments();
+                                });
                         context.getSource().sendSuccess(() -> Component.literal(
                                 "Discord group synchronization started. Results will be written to the server log."), false);
                         return Command.SINGLE_SUCCESS;
@@ -109,6 +110,37 @@ public final class SvcDvcLink {
         if (BridgeConfig.ENABLED.get()) reloadBots();
     }
 
+
+    private void logSyncResult(String source, DiscordGroupSynchronizer.Result result) {
+        System.out.println("[SVC-DVC-Link] " + source + " group sync: created=" + result.created()
+                + ", deleted=" + result.deleted() + ", updated=" + result.updated()
+                + ", skipped=" + result.skipped() + ", failed=" + result.failed());
+    }
+
+    /** Move each bot identity to the channel belonging to its currently assigned SVC group. */
+    private void synchronizeBotVoiceAssignments() {
+        DiscordBotManager manager = bots;
+        if (manager == null) return;
+        try {
+            DiscordTokenConfig.Data data = DiscordTokenConfig.load();
+            var assignments = identitySnapshot().assignments();
+            java.util.Map<Integer, java.util.UUID> groupBySlot = new java.util.HashMap<>();
+            for (var assignment : assignments) groupBySlot.put(assignment.slot(), assignment.groupId());
+            int capacity = Math.min(data.botTokens.size(), BridgeConfig.MAX_IDENTITIES.get());
+            for (int slot = 0; slot < capacity; slot++) {
+                java.util.UUID groupId = groupBySlot.get(slot);
+                String channelId = groupId == null ? null : data.channelMappings.get(groupId.toString());
+                if (channelId == null) manager.disconnectVoice(slot, data.guildId);
+                else if (!manager.connectToVoiceChannel(slot, data.guildId, channelId)) {
+                    System.err.println("[SVC-DVC-Link] Could not connect Discord bot identity slot " + (slot + 1)
+                            + " to its assigned group voice channel.");
+                }
+            }
+        } catch (IOException exception) {
+            System.err.println("[SVC-DVC-Link] Could not load channel mappings for bot voice assignment.");
+        }
+    }
+
     private void scheduleAutomaticSync() {
         // SVC callbacks can run on voice threads; defer Discord work away from the event callback.
         java.util.concurrent.CompletableFuture.runAsync(this::synchronizeAutomatically);
@@ -129,9 +161,8 @@ public final class SvcDvcLink {
             String fingerprint = data.guildId + "|" + data.categoryId + "|" + botIds + "|" + state.assignments();
             if (fingerprint.equals(lastSyncFingerprint)) return;
             DiscordGroupSynchronizer.synchronize(guild, data, state, botIds, result -> {
-                System.out.println("[SVC-DVC-Link] Automatic group sync: created=" + result.created()
-                        + ", deleted=" + result.deleted() + ", updated=" + result.updated()
-                        + ", skipped=" + result.skipped() + ", failed=" + result.failed());
+                logSyncResult("Automatic", result);
+                synchronizeBotVoiceAssignments();
                 // If another membership event arrived while this sync was running, retry against the latest snapshot.
                 scheduleAutomaticSync();
             });
