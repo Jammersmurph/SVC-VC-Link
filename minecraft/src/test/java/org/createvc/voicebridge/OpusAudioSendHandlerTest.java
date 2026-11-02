@@ -28,8 +28,8 @@ class OpusAudioSendHandlerTest {
         assertEquals(10, handler.queuedFrames());
         assertEquals(1, handler.droppedFrames());
         assertEquals(11, handler.receivedFrames());
-        assertEquals(1, handler.provide20MsAudio().get());
-        assertEquals(10, handler.provide20MsAudio().get());
+        assertEquals((byte) 1, handler.provide20MsAudio().get());
+        assertEquals((byte) 10, handler.provide20MsAudio().get());
         assertEquals(2, handler.sentFrames());
     }
 
