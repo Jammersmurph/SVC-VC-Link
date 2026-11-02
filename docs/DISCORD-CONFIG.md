@@ -33,7 +33,7 @@ The mod creates this file locally and attempts owner-only file permissions on PO
 
 The mod now includes an **experimental JDA gateway manager**. Once the new build is verified, set `enabled = true` in the NeoForge server configuration (`svcdvclink-server.toml` under the world's `serverconfig` folder), and place your test tokens in `config/svcdvclink-discord.json`. Restart Minecraft. The manager will attempt up to `maxIdentities` gateway connections. JDA is packaged inside the mod JAR using NeoForge Jar-in-Jar; you do not need to install JDA separately.
 
-This is **not yet a working voice bridge**: no SVC group observation, Discord channel provisioning, per-guild avatar changes or audio routing is implemented. Start with one or two test bots and do not install on production until the mod is verified.
+This is **not yet a working voice bridge**: group observation and experimental manual Discord channel provisioning are implemented, but individual voice bot connections, per-guild avatar changes and audio routing are not. Start with one test bot and a disposable guild.
 
 The gateway manager reports the number of JDA instances it initialized; that number is **not** proof the Discord sessions authenticated or became ready. Check Discord-side readiness during later integration testing.
 
@@ -72,3 +72,6 @@ This is currently **manual synchronization**, not automatic event-driven sync. R
 Each manual `/svcdvc sync` now reconciles the member permission overrides on already-created channels, not just channel creation and deletion. When a Minecraft player leaves a group or their explicit `playerLinks` entry changes, their Discord member override is revoked on the next sync; newly linked group members are granted access.
 
 The config stores `channelMembers` (Discord user IDs granted access per mod-owned channel) alongside `channelMappings`. This ownership record is used to remove only overrides previously granted by this mod. The bot requires **Manage Channels**, **Manage Permissions**, and **View Channel** access. All desired members are resolved through Discord REST before permission changes are submitted, so a failed lookup leaves the current permissions unchanged.
+
+
+**Simple Voice Chat compatibility:** This build targets the 2.6.0+ API, whose NeoForge dependency mod ID is `voicechat_api`. Install a matching Simple Voice Chat 2.6.x NeoForge mod on the test server and clients. The mod metadata now declares this API dependency explicitly.
