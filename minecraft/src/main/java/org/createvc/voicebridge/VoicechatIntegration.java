@@ -5,6 +5,7 @@ import de.maxhenkel.voicechat.api.VoicechatPlugin;
 import de.maxhenkel.voicechat.api.events.EventRegistration;
 import de.maxhenkel.voicechat.api.events.JoinGroupEvent;
 import de.maxhenkel.voicechat.api.events.LeaveGroupEvent;
+import de.maxhenkel.voicechat.api.events.PlayerDisconnectedEvent;
 import de.maxhenkel.voicechat.api.events.VoicechatServerStoppedEvent;
 
 import java.util.Map;
@@ -34,6 +35,11 @@ public final class VoicechatIntegration implements VoicechatPlugin {
         registration.registerEvent(LeaveGroupEvent.class, event -> {
             if (event.getConnection() == null) return;
             PLAYER_GROUPS.remove(event.getConnection().getPlayer().getUuid());
+        });
+        registration.registerEvent(PlayerDisconnectedEvent.class, event -> {
+            if (event.getConnection() != null) {
+                PLAYER_GROUPS.remove(event.getConnection().getPlayer().getUuid());
+            }
         });
         registration.registerEvent(VoicechatServerStoppedEvent.class, event -> PLAYER_GROUPS.clear());
     }
