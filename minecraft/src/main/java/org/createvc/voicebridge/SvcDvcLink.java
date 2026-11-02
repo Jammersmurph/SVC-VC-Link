@@ -22,12 +22,14 @@ public final class SvcDvcLink {
     private final GroupChannelPlanner channelPlanner = new GroupChannelPlanner();
     private String activeGuildId = "";
     private volatile String lastSyncFingerprint = "";
+    private volatile java.util.Map<java.util.UUID, Integer> audioSlots = java.util.Map.of();
 
     public SvcDvcLink(ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, BridgeConfig.SPEC);
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
         VoicechatIntegration.setMembershipChangeListener(this::scheduleAutomaticSync);
+        VoicechatIntegration.setMicrophonePacketListener(this::forwardMinecraftMicrophonePacket);
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
     }
 
@@ -176,7 +178,24 @@ public final class SvcDvcLink {
 
     private synchronized GroupIdentityCoordinator.Snapshot identitySnapshot() {
         if (identities == null) identities = new GroupIdentityCoordinator(BridgeConfig.MAX_IDENTITIES.get());
-        return identities.reconcile(VoicechatIntegration.snapshot());
+        GroupIdentityCoordinator.Snapshot snapshot = identities.reconcile(VoicechatIntegration.snapshot());
+        java.util.Map<java.util.UUID, Integer> slots = new java.util.HashMap<>();
+        for (GroupIdentityCoordinator.Assignment assignment : snapshot.assignments()) {
+            slots.put(assignment.playerId(), assignment.slot());
+        }
+        audioSlots = java.util.Map.copyOf(slots);
+        return snapshot;
+    }
+
+    /** Forward the Minecraft player's already-encoded Opus frame to that player's Discord identity. */
+    private void forwardMinecraftMicrophonePacket(de.maxhenkel.voicechat.api.events.MicrophonePacketEvent event) {
+        var connection = event.getSenderConnection();
+        if (connection == null || connection.getPlayer() == null) return;
+        Integer slot = audioSlots.get(connection.getPlayer().getUuid());
+        DiscordBotManager manager = bots;
+        if (slot == null || manager == null) return;
+        byte[] opus = event.getPacket().getOpusEncodedData();
+        if (opus != null && opus.length > 0) manager.forwardMinecraftAudio(slot, opus);
     }
 
     /** Reload only after validating the new file; invalid edits leave existing bots intact. */
