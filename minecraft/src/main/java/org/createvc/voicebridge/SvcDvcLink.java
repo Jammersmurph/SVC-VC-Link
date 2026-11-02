@@ -65,10 +65,11 @@ public final class SvcDvcLink {
                             context.getSource().sendFailure(Component.literal("No ready Discord bot can access the configured guild."));
                             return 0;
                         }
-                        DiscordGroupSynchronizer.synchronize(guild, data, VoicechatIntegration.snapshot(), result ->
-                                System.out.println("[SVC-DVC-Link] Group sync: created=" + result.created()
-                                        + ", deleted=" + result.deleted() + ", skipped=" + result.skipped()
-                                        + ", failed=" + result.failed()));
+                        var identityState = identitySnapshot();
+                        DiscordGroupSynchronizer.synchronize(guild, data, identityState,
+                                bots.botUserIds(), result -> System.out.println("[SVC-DVC-Link] Group sync: created="
+                                        + result.created() + ", deleted=" + result.deleted() + ", updated="
+                                        + result.updated() + ", skipped=" + result.skipped() + ", failed=" + result.failed()));
                         context.getSource().sendSuccess(() -> Component.literal(
                                 "Discord group synchronization started. Results will be written to the server log."), false);
                         return Command.SINGLE_SUCCESS;
