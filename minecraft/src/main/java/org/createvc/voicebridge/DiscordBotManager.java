@@ -7,6 +7,8 @@ import net.dv8tion.jda.api.audio.AudioReceiveHandler;
 import moe.kyokobot.libdave.NativeDaveFactory;
 import moe.kyokobot.libdave.jda.LDJDADaveSessionFactory;
 import net.dv8tion.jda.api.requests.GatewayIntent;
+import net.dv8tion.jda.api.utils.MemberCachePolicy;
+import net.dv8tion.jda.api.utils.cache.CacheFlag;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel;
 
@@ -52,6 +54,9 @@ public final class DiscordBotManager implements AutoCloseable {
                     client = JDABuilder.createLight(token, GatewayIntent.GUILD_VOICE_STATES, GatewayIntent.GUILD_MEMBERS)
                             .setAudioModuleConfig(new AudioModuleConfig()
                                     .withDaveSessionFactory(new LDJDADaveSessionFactory(daveFactory)))
+                            // JDA requires voice-state/member caching to decode individual/combined receive audio.
+                            .setMemberCachePolicy(MemberCachePolicy.VOICE)
+                            .enableCache(CacheFlag.VOICE_STATE)
                             .build();
                     client.awaitReady();
                     synchronized (clients) { clients.add(client); }
