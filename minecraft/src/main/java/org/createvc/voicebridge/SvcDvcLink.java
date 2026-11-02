@@ -156,7 +156,7 @@ public final class SvcDvcLink {
                         System.err.println("[SVC-DVC-Link] Could not connect Discord bot identity slot " + (slot + 1)
                                 + " to its assigned group voice channel.");
                     }
-                    boolean receivesGroupAudio = groupId.equals(receiverSlotByGroup.get(groupId));
+                    boolean receivesGroupAudio = receiverSlotByGroup.getOrDefault(groupId, -1) == slot;
                     manager.setReceivingHandler(slot, data.guildId, receivesGroupAudio
                             ? new DiscordAudioReceiveHandler(groupId, inboundAudio) : null);
                 }
