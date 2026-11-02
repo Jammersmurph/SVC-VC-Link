@@ -36,8 +36,8 @@ The mod artifact is produced under `minecraft/build/libs/`.
 1. Use a disposable NeoForge 1.21.1 dedicated test server with a matching Simple Voice Chat server mod.
 2. Install the built SVC-DVC-Link JAR.
 3. Start once to generate `config/svcdvclink-discord.json`.
-4. Configure one test bot token and a test guild ID. Enable the bot's Server Members Intent in the Discord Developer Portal.
-5. Grant the bot Manage Channels and View Channels in the test guild.
+4. Configure one test bot token, the test guild ID, and the ID of the category where generated voice channels should live. Enable the bot's Server Members Intent in the Discord Developer Portal.
+5. Grant the bot Manage Channels, Manage Permissions, and View Channels in the test guild.
 6. Configure the NeoForge server option `enabled = true`, restart, and check `/svcdvc status`.
 7. Add a verified Minecraft UUID -> Discord user ID mapping to `playerLinks`.
 8. Join an SVC group with that Minecraft account and run `/svcdvc sync`.
