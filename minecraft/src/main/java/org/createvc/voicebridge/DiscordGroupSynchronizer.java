@@ -32,7 +32,6 @@ public final class DiscordGroupSynchronizer {
             if (discordId != null) linkedByGroup.computeIfAbsent(member.getValue(), ignored -> new ArrayList<>()).add(discordId);
         }
 
-        Set<String> activeGroupIds = new HashSet<>();
         AtomicInteger created = new AtomicInteger(), deleted = new AtomicInteger();
         AtomicInteger skipped = new AtomicInteger(), failed = new AtomicInteger();
         AtomicInteger pending = new AtomicInteger(1);
@@ -48,7 +47,6 @@ public final class DiscordGroupSynchronizer {
             try { groupId = UUID.fromString(groupKey); }
             catch (IllegalArgumentException invalid) { failed.incrementAndGet(); continue; }
             if (linkedByGroup.containsKey(groupId)) {
-                activeGroupIds.add(groupKey);
                 continue;
             }
             String channelId = mappings.get(groupKey);
@@ -66,7 +64,6 @@ public final class DiscordGroupSynchronizer {
         for (Map.Entry<UUID, List<String>> entry : linkedByGroup.entrySet()) {
             UUID groupId = entry.getKey();
             String key = groupId.toString();
-            activeGroupIds.add(key);
             if (mappings.containsKey(key)) continue;
             List<String> users = entry.getValue().stream().distinct().toList();
             if (users.isEmpty()) { skipped.incrementAndGet(); continue; }
@@ -74,7 +71,12 @@ public final class DiscordGroupSynchronizer {
             DiscordChannelManager.createPrivateGroupChannel(guild, groupId, users, channel -> {
                 synchronized (mappings) {
                     mappings.put(key, channel.getId());
-                    persist(mappings, failed);
+                    if (!persist(mappings, failed)) {
+                        mappings.remove(key);
+                        DiscordChannelManager.deleteMappedChannel(guild, channel.getId(), ignored -> {}, error -> {});
+                        finishIfDone.run();
+                        return;
+                    }
                 }
                 created.incrementAndGet();
                 finishIfDone.run();
@@ -83,8 +85,13 @@ public final class DiscordGroupSynchronizer {
         finishIfDone.run();
     }
 
-    private static void persist(Map<String, String> mappings, AtomicInteger failed) {
-        try { DiscordTokenConfig.saveChannelMappings(Map.copyOf(mappings)); }
-        catch (IOException exception) { failed.incrementAndGet(); }
+    private static boolean persist(Map<String, String> mappings, AtomicInteger failed) {
+        try {
+            DiscordTokenConfig.saveChannelMappings(Map.copyOf(mappings));
+            return true;
+        } catch (IOException exception) {
+            failed.incrementAndGet();
+            return false;
+        }
     }
 }
