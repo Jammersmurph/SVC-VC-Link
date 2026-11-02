@@ -27,6 +27,7 @@ public final class DiscordBotManager implements AutoCloseable {
         return thread;
     });
     private final List<JDA> clients = new ArrayList<>();
+    private final List<OpusAudioSendHandler> sendHandlers = new ArrayList<>();
     private volatile boolean closed;
 
     /**
@@ -42,6 +43,8 @@ public final class DiscordBotManager implements AutoCloseable {
                 String token = selected.get(slot);
                 if (closed) break;
                 JDA client = null;
+                OpusAudioSendHandler sendHandler = new OpusAudioSendHandler();
+                synchronized (clients) { sendHandlers.add(sendHandler); }
                 try {
                     var daveFactory = new NativeDaveFactory();
                     client = JDABuilder.createLight(token, GatewayIntent.GUILD_VOICE_STATES, GatewayIntent.GUILD_MEMBERS)
@@ -78,6 +81,12 @@ public final class DiscordBotManager implements AutoCloseable {
         VoiceChannel channel = guild.getVoiceChannelById(channelId);
         if (channel == null) return false;
         var audio = guild.getAudioManager();
+        OpusAudioSendHandler handler;
+        synchronized (clients) {
+            handler = slot < sendHandlers.size() ? sendHandlers.get(slot) : null;
+        }
+        if (handler == null) return false;
+        audio.setSendingHandler(handler);
         if (audio.getConnectedChannel() != null && audio.getConnectedChannel().getId().equals(channelId)) return true;
         audio.openAudioConnection(channel);
         return true;
@@ -89,6 +98,15 @@ public final class DiscordBotManager implements AutoCloseable {
         if (client == null || client.getStatus() != JDA.Status.CONNECTED) return;
         Guild guild = client.getGuildById(guildId);
         if (guild != null) guild.getAudioManager().closeAudioConnection();
+    }
+
+    /** Enqueue one player's pre-encoded SVC frame for that player's Discord bot identity. */
+    public void forwardMinecraftAudio(int slot, byte[] opusFrame) {
+        OpusAudioSendHandler handler;
+        synchronized (clients) {
+            handler = slot < 0 || slot >= sendHandlers.size() ? null : sendHandlers.get(slot);
+        }
+        if (handler != null) handler.offer(opusFrame);
     }
 
     private JDA clientAt(int slot) {
@@ -143,7 +161,9 @@ public final class DiscordBotManager implements AutoCloseable {
         executor.shutdownNow();
         synchronized (clients) {
             for (JDA client : clients) if (client != null) client.shutdown();
+            for (OpusAudioSendHandler handler : sendHandlers) handler.clear();
             clients.clear();
+            sendHandlers.clear();
         }
         try { executor.awaitTermination(3, TimeUnit.SECONDS); }
         catch (InterruptedException exception) { Thread.currentThread().interrupt(); }
