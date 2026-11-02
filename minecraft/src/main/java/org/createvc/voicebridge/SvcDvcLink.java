@@ -18,6 +18,7 @@ import java.io.IOException;
 public final class SvcDvcLink {
     public static final String MOD_ID = "svcdvclink";
     private DiscordBotManager bots;
+    private GroupIdentityCoordinator identities;
 
     public SvcDvcLink(ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, BridgeConfig.SPEC);
@@ -39,10 +40,14 @@ public final class SvcDvcLink {
                 }))
                 .then(Commands.literal("status").executes(context -> {
                     int count = bots == null ? 0 : bots.connectedClients();
+                    GroupIdentityCoordinator.Snapshot groups = identitySnapshot();
                     context.getSource().sendSuccess(
                             () -> Component.literal("SVC-DVC-Link: " + count
                                     + " gateway instances initialized; " + VoicechatIntegration.snapshot().size()
-                                    + " Minecraft players tracked in SVC groups (not a voice/ready count)."), false);
+                                    + " Minecraft players tracked in SVC groups; "
+                                    + groups.assignments().size() + " identity slots leased across "
+                                    + groups.groupCount() + " groups; " + groups.unassignedPlayers()
+                                    + " awaiting capacity (not a voice/ready count)."), false);
                     return Command.SINGLE_SUCCESS;
                 })));
     }
@@ -55,6 +60,11 @@ public final class SvcDvcLink {
             System.err.println("[SVC-DVC-Link] Unable to create local Discord configuration.");
         }
         if (BridgeConfig.ENABLED.get()) reloadBots();
+    }
+
+    private synchronized GroupIdentityCoordinator.Snapshot identitySnapshot() {
+        if (identities == null) identities = new GroupIdentityCoordinator(BridgeConfig.MAX_IDENTITIES.get());
+        return identities.reconcile(VoicechatIntegration.snapshot());
     }
 
     /** Reload only after validating the new file; invalid edits leave existing bots intact. */
@@ -72,6 +82,8 @@ public final class SvcDvcLink {
         }
         if (bots != null) bots.close();
         bots = null;
+        if (identities != null) identities.clear();
+        identities = new GroupIdentityCoordinator(BridgeConfig.MAX_IDENTITIES.get());
         if (data.botTokens.isEmpty()) {
             System.out.println("[SVC-DVC-Link] No Discord bot tokens configured.");
             return true;
@@ -87,5 +99,6 @@ public final class SvcDvcLink {
 
     private synchronized void onServerStopping(ServerStoppingEvent event) {
         if (bots != null) { bots.close(); bots = null; }
+        if (identities != null) { identities.clear(); identities = null; }
     }
 }
