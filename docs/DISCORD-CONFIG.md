@@ -43,8 +43,8 @@ The mod attempts owner-only file permissions on POSIX systems. Never commit this
 - `/svcdvc sync` manually reconciles private Discord channels against the live Minecraft group-to-bot assignment snapshot.
 - Channel mappings are persisted so the mod can recover ownership and delete only channels it created.
 - On existing channels, permissions are reconciled from the currently assigned bot identities; no human Discord account linking or persisted member list is needed.
-- Bot gateway startup waits for each configured session to become ready before automatic provisioning begins. Membership changes received during an in-flight sync are reconciled again afterward.
-- After a group channel is reconciled, each assigned bot identity connects to that Discord voice channel. These connections are currently silent; no Minecraft or Discord audio is transmitted yet.
+- Bot gateway startup waits for each configured session to become ready before automatic provisioning begins. Discord voice sessions use JDA 6 with DAVE encryption through the Java 21-compatible libdave-jvm JNI implementation. Membership changes received during an in-flight sync are reconciled again afterward.
+- After a group channel is reconciled, each assigned bot identity connects to that Discord voice channel. The bot's send handler receives that Minecraft player's pre-encoded Opus microphone frames through a bounded queue. Frames are dropped under sustained congestion rather than blocking the Minecraft voice thread.
 - `/svcdvc status` includes the number of bot accounts currently connected to Discord voice.
 
 This is still **not a complete voice bridge**. Individual bot voice connections, audio transport in either direction, profile/avatar updates, and showing Discord participants in Minecraft are not implemented yet. Test only in a disposable Discord guild.
