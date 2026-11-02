@@ -23,8 +23,8 @@ ordering="NONE"
 side="BOTH"
 
 [[dependencies.svcdvclink]]
-modId="voicechat"
+modId="voicechat_api"
 type="required"
-versionRange="[2.6,)"
+versionRange="[2.6.0,)"
 ordering="AFTER"
 side="SERVER"
