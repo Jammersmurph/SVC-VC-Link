@@ -9,6 +9,7 @@ Example:
 ```json
 {
   "guildId": "YOUR_DISCORD_SERVER_ID",
+  "categoryId": "YOUR_DISCORD_CATEGORY_ID",
   "botTokens": [
     "FIRST_BOT_TOKEN",
     "SECOND_BOT_TOKEN",
@@ -58,11 +59,11 @@ The server command `/svcdvc sync` performs an administrator-triggered reconcilia
 
 Before using it:
 1. Enable the **Server Members Intent** (Guild Members privileged gateway intent) for the bot applications in the Discord Developer Portal. The mod requests this intent so it can resolve explicitly linked members before granting channel access.
-2. Invite at least one configured bot to the target guild with **Manage Channels**, **View Channels**, and permission to manage voice channels.
+2. Create a category in the target guild (for example, `Minecraft Voice Groups`) and copy its category ID with Developer Mode enabled in Discord.\n3. Invite at least one configured bot to the target guild with **Manage Channels**, **Manage Permissions**, and **View Channels**.\n4. Set both `guildId` and `categoryId` in the JSON config.
 3. Add verified Minecraft UUID -> Discord user ID entries to `playerLinks`.
 4. Ensure the server has completed SVC group detection before running the command.
 
-The sync creates a private voice channel only for groups with at least one explicitly linked Discord member. It resolves linked members through Discord REST before creating the channel rather than relying on the local member cache. It applies the @everyone visibility/connect deny as part of the channel-create request and grants access only to linked members. It deletes only channel IDs already present in `channelMappings` when their group no longer has linked active members. Unmapped Discord channels are never searched for or deleted.
+The sync creates a private voice channel inside the configured `categoryId` only for groups with at least one explicitly linked Discord member. The category must belong to the configured `guildId`; synchronization refuses to run if it is missing or invalid. It resolves linked members through Discord REST before creating the channel rather than relying on the local member cache. It applies the @everyone visibility/connect deny as part of the channel-create request and grants access only to linked members. It deletes only channel IDs already present in `channelMappings` when their group no longer has linked active members. Unmapped Discord channels are never searched for or deleted.
 
 This is currently **manual synchronization**, not automatic event-driven sync. Run `/svcdvc sync` after group or account-link changes. Results are written to the server log. Do not use production bot tokens until this experimental behavior has been tested in a separate Discord test guild.
 
