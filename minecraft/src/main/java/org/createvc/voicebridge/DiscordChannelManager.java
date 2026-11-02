@@ -31,10 +31,19 @@ public final class DiscordChannelManager {
     private DiscordChannelManager() {}
 
     public static void createPrivateGroupChannel(
-            Guild guild, UUID groupId, Collection<String> linkedDiscordUserIds,
+            Guild guild, String categoryId, UUID groupId, Collection<String> linkedDiscordUserIds,
             Consumer<VoiceChannel> onCreated, Consumer<Throwable> onFailure) {
         if (guild == null || groupId == null || onCreated == null || onFailure == null) {
             throw new IllegalArgumentException("Guild, group ID and callbacks are required");
+        }
+        if (categoryId == null || !categoryId.matches("[0-9]{17,20}")) {
+            onFailure.accept(new IllegalArgumentException("A valid Discord category ID is required"));
+            return;
+        }
+        var category = guild.getCategoryById(categoryId);
+        if (category == null) {
+            onFailure.accept(new IllegalStateException("Configured Discord category was not found in the selected guild"));
+            return;
         }
         Set<String> userIds = new HashSet<>(linkedDiscordUserIds == null ? Set.of() : linkedDiscordUserIds);
         userIds.removeIf(id -> id == null || !id.matches("[0-9]{17,20}"));
@@ -59,7 +68,7 @@ public final class DiscordChannelManager {
                     }
                     List<Member> members = lookups.stream().map(CompletableFuture::join).toList();
                     Role everyone = guild.getPublicRole();
-                    var action = guild.createVoiceChannel(channelName(groupId))
+                    var action = guild.createVoiceChannel(channelName(groupId)).setParent(category)
                             // Privacy is applied in the create request, never in a follow-up edit.
                             .addPermissionOverride(everyone, Set.of(), EVERYONE_DENY);
                     for (Member member : members) {
