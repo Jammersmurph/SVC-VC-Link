@@ -33,3 +33,9 @@ SVC-DVC-Link is primarily a **NeoForge 1.21.1 Java 21 mod**. The dedicated Minec
 ## Safety and operations
 
 Never log bot tokens, expose them through Minecraft commands, or include them in the mod jar. Avoid blocking the Minecraft server thread with networking or audio work. Keep queues bounded. Discord applications must be provisioned manually and operated within Discord policies.
+
+## Discord channel provisioning security
+
+The Java Discord adapter creates channels with an @everyone deny for VIEW_CHANNEL and VOICE_CONNECT in the initial channel-create request. It grants VIEW_CHANNEL, VOICE_CONNECT and VOICE_SPEAK only to explicitly linked Discord guild members. It refuses to create a channel if no linked users are supplied or if any supplied member cannot be resolved in the configured guild. Channel names are generated from a short group UUID; SVC group names and passwords are never copied into Discord.
+
+This adapter is not yet wired into automatic group reconciliation. A secure Minecraft UUID <-> Discord user ID linking flow and durable channel-ID mapping are prerequisites. Until those exist, no channels are automatically created.
