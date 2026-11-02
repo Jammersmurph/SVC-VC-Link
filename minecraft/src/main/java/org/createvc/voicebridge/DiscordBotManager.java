@@ -14,8 +14,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Discord gateway lifecycle owned by the Minecraft server.
- * Voice channels, profiles and audio are not connected yet.
+ * Discord gateway and per-identity voice-connection lifecycle owned by the Minecraft server.
+ * Voice connections are currently silent; audio transport and profile updates are separate milestones.
  */
 public final class DiscordBotManager implements AutoCloseable {
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
