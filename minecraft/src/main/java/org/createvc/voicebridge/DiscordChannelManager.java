@@ -18,15 +18,13 @@ import java.util.Map;
 import java.util.function.Consumer;
 
 /**
- * Creates private Discord voice channels for SVC groups.
- * Member resolution is performed through Discord REST rather than relying on
- * the bot's local member cache (which is not guaranteed to be populated).
+ * Creates Discord voice channels for SVC groups. Human access inherits from the configured category; bot access is managed here.
+ * Bot member resolution is performed through Discord REST rather than relying on
+ * the local member cache (which is not guaranteed to be populated).
  */
 public final class DiscordChannelManager {
     private static final EnumSet<Permission> MEMBER_ALLOW = EnumSet.of(
             Permission.VIEW_CHANNEL, Permission.VOICE_CONNECT, Permission.VOICE_SPEAK);
-    private static final EnumSet<Permission> EVERYONE_DENY = EnumSet.of(
-            Permission.VIEW_CHANNEL, Permission.VOICE_CONNECT);
 
     private DiscordChannelManager() {}
 
@@ -48,7 +46,7 @@ public final class DiscordChannelManager {
         Set<String> userIds = new HashSet<>(linkedDiscordUserIds == null ? Set.of() : linkedDiscordUserIds);
         userIds.removeIf(id -> id == null || !id.matches("[0-9]{17,20}"));
         if (userIds.isEmpty()) {
-            onFailure.accept(new IllegalStateException("No linked Discord members; refusing to create an inaccessible group channel"));
+            onFailure.accept(new IllegalStateException("No assigned Discord bot identities; refusing to create an unmanageable group channel"));
             return;
         }
         if (!guild.getSelfMember().hasPermission(Permission.MANAGE_CHANNEL, Permission.MANAGE_PERMISSIONS, Permission.VIEW_CHANNEL)) {
@@ -67,10 +65,8 @@ public final class DiscordChannelManager {
                         return;
                     }
                     List<Member> members = lookups.stream().map(CompletableFuture::join).toList();
-                    Role everyone = guild.getPublicRole();
-                    var action = guild.createVoiceChannel(channelName(groupId)).setParent(category)
-                            // Privacy is applied in the create request, never in a follow-up edit.
-                            .addPermissionOverride(everyone, Set.of(), EVERYONE_DENY);
+                    var action = guild.createVoiceChannel(channelName(groupId)).setParent(category);
+                    // Human access inherits from the configured category; bot access is explicit.
                     for (Member member : members) {
                         action = action.addPermissionOverride(member, MEMBER_ALLOW, Set.of());
                     }
