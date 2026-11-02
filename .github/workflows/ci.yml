@@ -4,6 +4,8 @@ on:
     branches: [main, dev]
   pull_request:
   workflow_dispatch:
+permissions:
+  contents: read
 jobs:
   discord:
     runs-on: ubuntu-latest
@@ -35,10 +37,45 @@ jobs:
           gradle-version: '8.10.2'
       - run: gradle build --no-daemon
       - name: Upload test-server mod JAR
-        if: ${{ success() && (github.ref == 'refs/heads/dev' || github.event_name == 'workflow_dispatch') }}
         uses: actions/upload-artifact@v4
         with:
           name: svc-dvc-link-neoforge-1.21.1-${{ github.sha }}
           path: minecraft/build/libs/*.jar
           if-no-files-found: error
           retention-days: 14
+  prerelease:
+    name: Publish dev pre-release
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
+    needs: [discord, minecraft]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: svc-dvc-link-neoforge-1.21.1-${{ github.sha }}
+          path: release
+      - name: Select runnable JAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          find release -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-plain.jar' -print
+          count=$(find release -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-plain.jar' | wc -l)
+          test "$count" -eq 1
+          jar=$(find release -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-plain.jar')
+          mv "$jar" "release/SVC-DVC-Link-neoforge-1.21.1-dev-${GITHUB_SHA:0:7}.jar"
+          find release -maxdepth 1 -type f -name '*.jar' ! -name "SVC-DVC-Link-neoforge-1.21.1-dev-${GITHUB_SHA:0:7}.jar" -delete
+      - name: Publish immutable pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="dev-${GITHUB_SHA:0:12}"
+          gh release create "$tag" release/*.jar \
+            --repo "$GITHUB_REPOSITORY" \
+            --target "$GITHUB_SHA" \
+            --title "Dev build ${GITHUB_SHA:0:7}" \
+            --notes "Automated experimental NeoForge 1.21.1 build from dev. CI checks passed. Not a stable release." \
+            --prerelease \
+            --latest=false
