@@ -20,6 +20,7 @@ public final class SvcDvcLink {
     private DiscordBotManager bots;
     private GroupIdentityCoordinator identities;
     private final GroupChannelPlanner channelPlanner = new GroupChannelPlanner();
+    private final DiscordToMinecraftAudioBridge inboundAudio = new DiscordToMinecraftAudioBridge();
     private String activeGuildId = "";
     private volatile String lastSyncFingerprint = "";
     private volatile java.util.Map<java.util.UUID, Integer> audioSlots = java.util.Map.of();
@@ -30,6 +31,7 @@ public final class SvcDvcLink {
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
         VoicechatIntegration.setMembershipChangeListener(this::scheduleAutomaticSync);
         VoicechatIntegration.setMicrophonePacketListener(this::forwardMinecraftMicrophonePacket);
+        VoicechatIntegration.setServerApiListener(this::onVoicechatServerApi);
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
     }
 
@@ -119,6 +121,11 @@ public final class SvcDvcLink {
     }
 
 
+    private void onVoicechatServerApi(de.maxhenkel.voicechat.api.VoicechatServerApi api) {
+        inboundAudio.setApi(api);
+        if (api != null) inboundAudio.updateTargets(VoicechatIntegration.snapshot());
+    }
+
     private void logSyncResult(String source, DiscordGroupSynchronizer.Result result) {
         System.out.println("[SVC-DVC-Link] " + source + " group sync: created=" + result.created()
                 + ", deleted=" + result.deleted() + ", updated=" + result.updated()
@@ -133,15 +140,25 @@ public final class SvcDvcLink {
             DiscordTokenConfig.Data data = DiscordTokenConfig.load();
             var assignments = identitySnapshot().assignments();
             java.util.Map<Integer, java.util.UUID> groupBySlot = new java.util.HashMap<>();
-            for (var assignment : assignments) groupBySlot.put(assignment.slot(), assignment.groupId());
+            java.util.Map<java.util.UUID, Integer> receiverSlotByGroup = new java.util.HashMap<>();
+            for (var assignment : assignments) {
+                groupBySlot.put(assignment.slot(), assignment.groupId());
+                receiverSlotByGroup.merge(assignment.groupId(), assignment.slot(), Math::min);
+            }
             int capacity = Math.min(data.botTokens.size(), BridgeConfig.MAX_IDENTITIES.get());
             for (int slot = 0; slot < capacity; slot++) {
                 java.util.UUID groupId = groupBySlot.get(slot);
                 String channelId = groupId == null ? null : data.channelMappings.get(groupId.toString());
-                if (channelId == null) manager.disconnectVoice(slot, data.guildId);
-                else if (!manager.connectToVoiceChannel(slot, data.guildId, channelId)) {
-                    System.err.println("[SVC-DVC-Link] Could not connect Discord bot identity slot " + (slot + 1)
-                            + " to its assigned group voice channel.");
+                if (channelId == null) {
+                    manager.disconnectVoice(slot, data.guildId);
+                } else {
+                    if (!manager.connectToVoiceChannel(slot, data.guildId, channelId)) {
+                        System.err.println("[SVC-DVC-Link] Could not connect Discord bot identity slot " + (slot + 1)
+                                + " to its assigned group voice channel.");
+                    }
+                    boolean receivesGroupAudio = groupId.equals(receiverSlotByGroup.get(groupId));
+                    manager.setReceivingHandler(slot, data.guildId, receivesGroupAudio
+                            ? new DiscordAudioReceiveHandler(groupId, inboundAudio) : null);
                 }
             }
         } catch (IOException exception) {
@@ -151,7 +168,10 @@ public final class SvcDvcLink {
 
     private void scheduleAutomaticSync() {
         // SVC callbacks can run on voice threads; defer Discord work away from the event callback.
-        java.util.concurrent.CompletableFuture.runAsync(this::synchronizeAutomatically);
+        java.util.concurrent.CompletableFuture.runAsync(() -> {
+            inboundAudio.updateTargets(VoicechatIntegration.snapshot());
+            synchronizeAutomatically();
+        });
     }
 
     private void synchronizeAutomatically() {
