@@ -35,7 +35,7 @@ public final class DiscordGroupSynchronizer {
         Set<String> activeGroupIds = new HashSet<>();
         AtomicInteger created = new AtomicInteger(), deleted = new AtomicInteger();
         AtomicInteger skipped = new AtomicInteger(), failed = new AtomicInteger();
-        AtomicInteger pending = new AtomicInteger();
+        AtomicInteger pending = new AtomicInteger(1);
         Runnable finishIfDone = () -> {
             if (pending.decrementAndGet() == 0 && completion != null) {
                 completion.accept(new Result(created.get(), deleted.get(), skipped.get(), failed.get()));
@@ -47,7 +47,7 @@ public final class DiscordGroupSynchronizer {
             UUID groupId;
             try { groupId = UUID.fromString(groupKey); }
             catch (IllegalArgumentException invalid) { failed.incrementAndGet(); continue; }
-            if (playerGroups.containsValue(groupId)) {
+            if (linkedByGroup.containsKey(groupId)) {
                 activeGroupIds.add(groupKey);
                 continue;
             }
@@ -80,7 +80,7 @@ public final class DiscordGroupSynchronizer {
                 finishIfDone.run();
             }, error -> { failed.incrementAndGet(); finishIfDone.run(); });
         }
-        if (pending.get() == 0 && completion != null) completion.accept(new Result(created.get(), deleted.get(), skipped.get(), failed.get()));
+        finishIfDone.run();
     }
 
     private static void persist(Map<String, String> mappings, AtomicInteger failed) {
