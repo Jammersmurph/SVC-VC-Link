@@ -6,19 +6,20 @@ import net.dv8tion.jda.api.entities.Member;
 import net.dv8tion.jda.api.entities.Role;
 import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel;
 
+import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumSet;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
 /**
  * Creates private Discord voice channels for SVC groups.
- *
- * The channel is denied to @everyone at creation time. Only explicitly linked
- * Discord members are granted visibility and voice-connect permissions.
- * No channel is created when there are no linked members.
+ * Member resolution is performed through Discord REST rather than relying on
+ * the bot's local member cache (which is not guaranteed to be populated).
  */
 public final class DiscordChannelManager {
     private static final EnumSet<Permission> MEMBER_ALLOW = EnumSet.of(
@@ -29,11 +30,8 @@ public final class DiscordChannelManager {
     private DiscordChannelManager() {}
 
     public static void createPrivateGroupChannel(
-            Guild guild,
-            UUID groupId,
-            Collection<String> linkedDiscordUserIds,
-            Consumer<VoiceChannel> onCreated,
-            Consumer<Throwable> onFailure) {
+            Guild guild, UUID groupId, Collection<String> linkedDiscordUserIds,
+            Consumer<VoiceChannel> onCreated, Consumer<Throwable> onFailure) {
         if (guild == null || groupId == null || onCreated == null || onFailure == null) {
             throw new IllegalArgumentException("Guild, group ID and callbacks are required");
         }
@@ -48,21 +46,26 @@ public final class DiscordChannelManager {
             return;
         }
 
-        Role everyone = guild.getPublicRole();
-        var action = guild.createVoiceChannel(channelName(groupId))
-                // Privacy is applied in the create request, not in a later edit.
-                .addPermissionOverride(everyone, Set.of(), EVERYONE_DENY);
-
-        for (String userId : userIds) {
-            Member member = guild.getMemberById(userId);
-            if (member == null) {
-                onFailure.accept(new IllegalStateException("A linked Discord member is not present in the configured guild"));
-                return;
-            }
-            action = action.addPermissionOverride(member, MEMBER_ALLOW, Set.of());
-        }
-
-        action.queue(onCreated, onFailure);
+        List<CompletableFuture<Member>> lookups = userIds.stream()
+                .map(id -> guild.retrieveMemberById(id).submit())
+                .toList();
+        CompletableFuture.allOf(lookups.toArray(CompletableFuture[]::new))
+                .whenComplete((ignored, lookupError) -> {
+                    if (lookupError != null) {
+                        onFailure.accept(new IllegalStateException(
+                                "Unable to resolve every linked Discord member; no channel was created.", lookupError));
+                        return;
+                    }
+                    List<Member> members = lookups.stream().map(CompletableFuture::join).toList();
+                    Role everyone = guild.getPublicRole();
+                    var action = guild.createVoiceChannel(channelName(groupId))
+                            // Privacy is applied in the create request, never in a follow-up edit.
+                            .addPermissionOverride(everyone, Set.of(), EVERYONE_DENY);
+                    for (Member member : members) {
+                        action = action.addPermissionOverride(member, MEMBER_ALLOW, Set.of());
+                    }
+                    action.queue(onCreated, onFailure);
+                });
     }
 
     /** Delete only a channel ID already recorded in the local SVC-to-Discord mapping. */
@@ -83,7 +86,6 @@ public final class DiscordChannelManager {
         channel.delete().queue(ignored -> onDeleted.accept(null), onFailure);
     }
 
-    /** Avoid exposing SVC group names, which may contain private or identifying information. */
     private static String channelName(UUID groupId) {
         return "svc-group-" + groupId.toString().substring(0, 8);
     }
