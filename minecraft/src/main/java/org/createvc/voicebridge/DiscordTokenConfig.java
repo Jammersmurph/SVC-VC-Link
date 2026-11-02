@@ -69,6 +69,9 @@ public final class DiscordTokenConfig {
         if (data == null || data.botTokens == null || data.guildId == null || data.playerLinks == null || data.channelMappings == null) {
             throw new IOException("Discord token config must contain guildId and botTokens");
         }
+        if (!data.guildId.isBlank() && !data.guildId.matches("[0-9]{17,20}")) {
+            throw new IOException("Invalid Discord guild ID");
+        }
         Set<String> unique = new HashSet<>();
         List<String> cleaned = new ArrayList<>();
         for (String token : data.botTokens) {
@@ -92,6 +95,7 @@ public final class DiscordTokenConfig {
         }
         data.playerLinks = Map.copyOf(validLinks);
         Map<String, String> validChannels = new HashMap<>();
+        Set<String> uniqueChannelIds = new HashSet<>();
         for (Map.Entry<String, String> entry : data.channelMappings.entrySet()) {
             try { UUID.fromString(entry.getKey()); }
             catch (IllegalArgumentException exception) { throw new IOException("Invalid SVC group UUID in channelMappings"); }
@@ -99,6 +103,7 @@ public final class DiscordTokenConfig {
             if (channelId == null || !channelId.matches("[0-9]{17,20}")) {
                 throw new IOException("Invalid Discord channel ID in channelMappings");
             }
+            if (!uniqueChannelIds.add(channelId)) throw new IOException("A Discord channel is mapped to multiple SVC groups");
             validChannels.put(entry.getKey(), channelId);
         }
         data.channelMappings = Map.copyOf(validChannels);
