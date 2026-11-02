@@ -16,7 +16,7 @@ repositories {
 dependencies {
     compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.0'
     jarJar(implementation('net.dv8tion:JDA:6.7.0') {
-        exclude module: 'opus-java'
+        // Keep opus-java: Discord receive handlers need JDA's decoder even when forwarding raw Opus.
         // Minecraft 1.21.1 strictly pins SLF4J 2.0.9; use its logging API.
         exclude group: 'org.slf4j', module: 'slf4j-api'
     }) {
