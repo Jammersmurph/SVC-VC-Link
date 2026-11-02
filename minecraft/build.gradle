@@ -71,7 +71,7 @@ tasks.register('verifyBundledDave') {
                     } finally { inner.close() }
                 } finally { tmp.delete() }
             }
-            if (!apiFound) throw new GradleException('Released JAR is missing moe/kyokobot/libdave/DaveFactory.class in META-INF/jarjar')
+            if (!apiFound) {\n                logger.lifecycle('Embedded libraries: ' + nested.collect { it.name })\n                throw new GradleException('Released JAR is missing moe/kyokobot/libdave/DaveFactory.class in META-INF/jarjar')\n            }
         } finally { zip.close() }
     }
 }
