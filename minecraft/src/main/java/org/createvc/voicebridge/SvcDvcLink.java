@@ -19,6 +19,7 @@ public final class SvcDvcLink {
     public static final String MOD_ID = "svcdvclink";
     private DiscordBotManager bots;
     private GroupIdentityCoordinator identities;
+    private String activeGuildId = "";
 
     public SvcDvcLink(ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, BridgeConfig.SPEC);
@@ -41,9 +42,12 @@ public final class SvcDvcLink {
                 .then(Commands.literal("status").executes(context -> {
                     int count = bots == null ? 0 : bots.connectedClients();
                     GroupIdentityCoordinator.Snapshot groups = identitySnapshot();
+                    int ready = bots == null ? 0 : bots.readyClients();
+                    int inGuild = bots == null ? 0 : bots.guildVisibleClients(activeGuildId);
                     context.getSource().sendSuccess(
                             () -> Component.literal("SVC-DVC-Link: " + count
-                                    + " gateway instances initialized; " + VoicechatIntegration.snapshot().size()
+                                    + " gateway instances initialized, " + ready + " ready, "
+                                    + inGuild + " seeing configured Discord guild; " + VoicechatIntegration.snapshot().size()
                                     + " Minecraft players tracked in SVC groups; "
                                     + groups.assignments().size() + " identity slots leased across "
                                     + groups.groupCount() + " groups; " + groups.unassignedPlayers()
@@ -78,6 +82,7 @@ public final class SvcDvcLink {
         }
         if (!BridgeConfig.ENABLED.get()) {
             if (bots != null) { bots.close(); bots = null; }
+            activeGuildId = "";
             return true;
         }
         if (bots != null) bots.close();
@@ -88,6 +93,7 @@ public final class SvcDvcLink {
             System.out.println("[SVC-DVC-Link] No Discord bot tokens configured.");
             return true;
         }
+        activeGuildId = data.guildId;
         bots = new DiscordBotManager();
         bots.start(data.botTokens, BridgeConfig.MAX_IDENTITIES.get()).whenComplete((count, error) -> {
             if (error != null) System.err.println("[SVC-DVC-Link] Discord gateway startup failed.");
