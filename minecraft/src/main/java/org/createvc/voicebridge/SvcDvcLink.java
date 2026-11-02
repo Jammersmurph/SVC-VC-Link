@@ -166,8 +166,11 @@ public final class SvcDvcLink {
         bots = new DiscordBotManager();
         bots.start(data.botTokens, BridgeConfig.MAX_IDENTITIES.get()).whenComplete((count, error) -> {
             if (error != null) System.err.println("[SVC-DVC-Link] Discord gateway startup failed.");
-            else System.out.println("[SVC-DVC-Link] Initialized " + count
-                    + " Discord gateway instances (voice not yet enabled).");
+            else {
+                System.out.println("[SVC-DVC-Link] Initialized " + count
+                        + " ready Discord gateway instances (voice not yet enabled).");
+                scheduleAutomaticSync();
+            }
         });
         return true;
     }
