@@ -65,6 +65,24 @@ public final class DiscordChannelManager {
         action.queue(onCreated, onFailure);
     }
 
+    /** Delete only a channel ID already recorded in the local SVC-to-Discord mapping. */
+    public static void deleteMappedChannel(Guild guild, String channelId,
+                                           Consumer<Void> onDeleted, Consumer<Throwable> onFailure) {
+        if (guild == null || channelId == null || !channelId.matches("[0-9]{17,20}")) {
+            throw new IllegalArgumentException("Guild and valid mapped channel ID are required");
+        }
+        VoiceChannel channel = guild.getVoiceChannelById(channelId);
+        if (channel == null) {
+            onDeleted.accept(null);
+            return;
+        }
+        if (!guild.getSelfMember().hasPermission(channel, Permission.MANAGE_CHANNEL)) {
+            onFailure.accept(new IllegalStateException("Discord bot lacks Manage Channels permission for mapped channel"));
+            return;
+        }
+        channel.delete().queue(ignored -> onDeleted.accept(null), onFailure);
+    }
+
     /** Avoid exposing SVC group names, which may contain private or identifying information. */
     private static String channelName(UUID groupId) {
         return "svc-group-" + groupId.toString().substring(0, 8);
