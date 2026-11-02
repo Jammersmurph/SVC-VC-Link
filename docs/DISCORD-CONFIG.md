@@ -21,7 +21,7 @@ The NeoForge mod creates `config/svcdvclink-discord.json` on first startup.
 - `botTokens`: bot account token pool. The current active identity capacity is controlled separately by the mod's `maxIdentities` setting (maximum 30).
 - `channelMappings`: internal ownership state maintained by the mod. Do not edit it manually; it records which generated Discord channel belongs to each SVC group so cleanup is safe.
 
-You do **not** configure player UUIDs, Discord member IDs, or channel member lists. The mod derives active players and their SVC groups from live Simple Voice Chat events, leases bot identities to those players, and derives each generated channel's bot permissions from those current assignments. There is no `playerLinks` or `channelMembers` configuration.
+You do **not** configure player UUIDs, Discord member IDs, or channel member lists. The mod derives active players and their SVC groups from live Simple Voice Chat events, leases bot identities to those players, and derives each generated channel's bot permissions from those current assignments. Group join, leave, disconnect, and voice-server-stop events automatically trigger reconciliation. There is no `playerLinks` or `channelMembers` configuration.
 
 The mod attempts owner-only file permissions on POSIX systems. Never commit this file, share real tokens, or put tokens in logs. After editing, run `/svcdvc reload` as an operator (permission level 3); a Minecraft restart is not required for token changes.
 
@@ -42,8 +42,9 @@ The mod attempts owner-only file permissions on POSIX systems. Never commit this
 - `/svcdvc sync` manually reconciles private Discord channels against the live Minecraft group-to-bot assignment snapshot.
 - Channel mappings are persisted so the mod can recover ownership and delete only channels it created.
 - On existing channels, permissions are reconciled from the currently assigned bot identities; no human Discord account linking or persisted member list is needed.
+- Bot gateway startup waits for each configured session to become ready before automatic provisioning begins. Membership changes received during an in-flight sync are reconciled again afterward.
 
-This is still **not a complete voice bridge**. Individual bot voice connections, audio transport in either direction, profile/avatar updates, automatic event-driven synchronization, and showing Discord participants in Minecraft are not implemented yet. Test only in a disposable Discord guild.
+This is still **not a complete voice bridge**. Individual bot voice connections, audio transport in either direction, profile/avatar updates, and showing Discord participants in Minecraft are not implemented yet. Test only in a disposable Discord guild.
 
 ## Build and restart expectations
 
