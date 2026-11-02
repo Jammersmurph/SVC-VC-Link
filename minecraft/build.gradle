@@ -27,7 +27,11 @@ dependencies {
     }
     // Minecraft 1.21.1 does not load ordinary libraries from the classpath automatically.
     additionalRuntimeClasspath 'net.dv8tion:JDA:6.7.0'
-    // NeoForge Jar-in-Jar does not reliably package transitive libraries.\n    // DaveFactory is defined in libdave's api artifact and must be embedded explicitly.\n    jarJar(implementation('moe.kyokobot.libdave:api:0.2.0'))\n    additionalRuntimeClasspath 'moe.kyokobot.libdave:api:0.2.0'\n    // Java 21-compatible JNI implementation of Discord's mandatory DAVE voice encryption.
+    // NeoForge Jar-in-Jar does not reliably package transitive libraries.
+    // DaveFactory is defined in libdave's api artifact and must be embedded explicitly.
+    jarJar(implementation('moe.kyokobot.libdave:api:0.2.0'))
+    additionalRuntimeClasspath 'moe.kyokobot.libdave:api:0.2.0'
+    // Java 21-compatible JNI implementation of Discord's mandatory DAVE voice encryption.
     jarJar(implementation('moe.kyokobot.libdave:adapter-jda:0.2.0'))
     jarJar(implementation('moe.kyokobot.libdave:impl-jni:0.2.0'))
     jarJar(implementation('moe.kyokobot.libdave:natives-linux-x86-64:0.2.0'))
@@ -71,7 +75,10 @@ tasks.register('verifyBundledDave') {
                     } finally { inner.close() }
                 } finally { tmp.delete() }
             }
-            if (!apiFound) {\n                logger.lifecycle('Embedded libraries: ' + nested.collect { it.name })\n                throw new GradleException('Released JAR is missing moe/kyokobot/libdave/DaveFactory.class in META-INF/jarjar')\n            }
+            if (!apiFound) {
+                logger.lifecycle('Embedded libraries: ' + nested.collect { it.name })
+                throw new GradleException('Released JAR is missing moe/kyokobot/libdave/DaveFactory.class in META-INF/jarjar')
+            }
         } finally { zip.close() }
     }
 }
