@@ -21,6 +21,7 @@ import java.util.concurrent.TimeUnit;
  * Voice connections are currently silent; audio transport and profile updates are separate milestones.
  */
 public final class DiscordBotManager implements AutoCloseable {
+    public record AudioMetrics(long received, long sent, long dropped, int queued) {}
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "svc-dvc-discord-startup");
         thread.setDaemon(true);
@@ -118,6 +119,20 @@ public final class DiscordBotManager implements AutoCloseable {
     private JDA clientAt(int slot) {
         synchronized (clients) {
             return slot < 0 || slot >= clients.size() ? null : clients.get(slot);
+        }
+    }
+
+    public AudioMetrics audioMetrics() {
+        synchronized (clients) {
+            long received = 0, sent = 0, dropped = 0;
+            int queued = 0;
+            for (OpusAudioSendHandler handler : sendHandlers) {
+                received += handler.receivedFrames();
+                sent += handler.sentFrames();
+                dropped += handler.droppedFrames();
+                queued += handler.queuedFrames();
+            }
+            return new AudioMetrics(received, sent, dropped, queued);
         }
     }
 
