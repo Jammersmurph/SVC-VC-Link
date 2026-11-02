@@ -27,4 +27,13 @@ dependencies {
     // Minecraft 1.21.1 does not load ordinary libraries from the classpath automatically.
     additionalRuntimeClasspath 'net.dv8tion:JDA:5.3.0'
 }
+dependencies {
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+test {
+    useJUnitPlatform()
+}
+
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
