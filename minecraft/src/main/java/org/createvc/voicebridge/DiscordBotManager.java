@@ -2,6 +2,9 @@ package org.createvc.voicebridge;
 
 import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
+import net.dv8tion.jda.api.audio.AudioModuleConfig;
+import moe.kyokobot.libdave.NativeDaveFactory;
+import moe.kyokobot.libdave.jda.LDJDADaveSessionFactory;
 import net.dv8tion.jda.api.requests.GatewayIntent;
 import net.dv8tion.jda.api.entities.Guild;
 import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel;
@@ -40,7 +43,11 @@ public final class DiscordBotManager implements AutoCloseable {
                 if (closed) break;
                 JDA client = null;
                 try {
-                    client = JDABuilder.createLight(token, GatewayIntent.GUILD_VOICE_STATES, GatewayIntent.GUILD_MEMBERS).build();
+                    var daveFactory = new NativeDaveFactory();
+                    client = JDABuilder.createLight(token, GatewayIntent.GUILD_VOICE_STATES, GatewayIntent.GUILD_MEMBERS)
+                            .setAudioModuleConfig(new AudioModuleConfig()
+                                    .withDaveSessionFactory(new LDJDADaveSessionFactory(daveFactory)))
+                            .build();
                     client.awaitReady();
                     synchronized (clients) { clients.add(client); }
                     started++;
