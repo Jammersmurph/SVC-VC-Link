@@ -6,12 +6,14 @@ import de.maxhenkel.voicechat.api.VoicechatPlugin;
 import de.maxhenkel.voicechat.api.events.EventRegistration;
 import de.maxhenkel.voicechat.api.events.JoinGroupEvent;
 import de.maxhenkel.voicechat.api.events.LeaveGroupEvent;
+import de.maxhenkel.voicechat.api.events.MicrophonePacketEvent;
 import de.maxhenkel.voicechat.api.events.PlayerDisconnectedEvent;
 import de.maxhenkel.voicechat.api.events.VoicechatServerStoppedEvent;
 
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.function.Consumer;
 
 /** Server-side SVC group observation. Never stores group passwords. */
 @ForgeVoicechatPlugin
@@ -22,10 +24,15 @@ public final class VoicechatIntegration implements VoicechatPlugin {
     private static final Map<UUID, UUID> PLAYER_GROUPS = new ConcurrentHashMap<>();
     private static final Map<UUID, GroupInfo> GROUPS = new ConcurrentHashMap<>();
     private static volatile Runnable membershipChangeListener = () -> {};
+    private static volatile Consumer<MicrophonePacketEvent> microphonePacketListener = event -> {};
 
     /** Register the bridge reconciliation callback; callbacks must remain non-blocking. */
     public static void setMembershipChangeListener(Runnable listener) {
         membershipChangeListener = listener == null ? () -> {} : listener;
+    }
+
+    public static void setMicrophonePacketListener(Consumer<MicrophonePacketEvent> listener) {
+        microphonePacketListener = listener == null ? event -> {} : listener;
     }
 
     private static void notifyMembershipChanged() {
@@ -40,6 +47,12 @@ public final class VoicechatIntegration implements VoicechatPlugin {
 
     @Override
     public void registerEvents(EventRegistration registration) {
+        registration.registerEvent(MicrophonePacketEvent.class, event -> {
+            try { microphonePacketListener.accept(event); }
+            catch (RuntimeException exception) {
+                System.err.println("[SVC-DVC-Link] Microphone forwarding callback failed.");
+            }
+        });
         registration.registerEvent(JoinGroupEvent.class, event -> {
             if (event.getConnection() == null || event.getGroup() == null) return;
             UUID player = event.getConnection().getPlayer().getUuid();
