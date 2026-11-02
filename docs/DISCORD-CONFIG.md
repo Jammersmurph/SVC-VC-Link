@@ -27,11 +27,11 @@ The mod creates this file locally and attempts owner-only file permissions on PO
 
 **Important:** Never commit this file or real tokens to GitHub, paste them into chat, or put them in publicly accessible logs. On a shared host, protect the Minecraft server account and filesystem. After editing, run `/svcdvc reload` as an operator (permission level 3). The command restarts Discord gateways without restarting Minecraft.
 
-**Current implementation status:** Configuration file creation and validation only. Discord bot login, profile updates, voice connections, and audio bridging are not implemented yet. Adding tokens will not connect bots until those features are implemented.
+**Current implementation status:** The mod starts JDA gateway clients and provides experimental manual private-channel synchronization. Individual voice bot connections, audio bridging, avatar/profile updates, automatic group-event synchronization, and in-game Discord participant display are not implemented yet.
 
 ## Enabling the experimental gateway
 
-The mod now includes an **experimental JDA gateway manager**. Once the new build is verified, set `enabled = true` in the NeoForge server configuration (`svcdvclink-server.toml` under the world's `serverconfig` folder), and place your test tokens in `config/svcdvclink-discord.json`. Restart Minecraft. The manager will attempt up to `maxIdentities` gateway connections.
+The mod now includes an **experimental JDA gateway manager**. Once the new build is verified, set `enabled = true` in the NeoForge server configuration (`svcdvclink-server.toml` under the world's `serverconfig` folder), and place your test tokens in `config/svcdvclink-discord.json`. Restart Minecraft. The manager will attempt up to `maxIdentities` gateway connections. JDA is packaged inside the mod JAR using NeoForge Jar-in-Jar; you do not need to install JDA separately.
 
 This is **not yet a working voice bridge**: no SVC group observation, Discord channel provisioning, per-guild avatar changes or audio routing is implemented. Start with one or two test bots and do not install on production until the mod is verified.
 
@@ -60,6 +60,6 @@ Before using it:
 3. Add verified Minecraft UUID -> Discord user ID entries to `playerLinks`.
 4. Ensure the server has completed SVC group detection before running the command.
 
-The sync creates a private voice channel only for groups with at least one explicitly linked Discord member. It applies the @everyone visibility/connect deny as part of the channel-create request and grants access only to linked members. It deletes only channel IDs already present in `channelMappings` when their group no longer has linked active members. Unmapped Discord channels are never searched for or deleted.
+The sync creates a private voice channel only for groups with at least one explicitly linked Discord member. It resolves linked members through Discord REST before creating the channel rather than relying on the local member cache. It applies the @everyone visibility/connect deny as part of the channel-create request and grants access only to linked members. It deletes only channel IDs already present in `channelMappings` when their group no longer has linked active members. Unmapped Discord channels are never searched for or deleted.
 
 This is currently **manual synchronization**, not automatic event-driven sync. Run `/svcdvc sync` after group or account-link changes. Results are written to the server log. Do not use production bot tokens until this experimental behavior has been tested in a separate Discord test guild.
