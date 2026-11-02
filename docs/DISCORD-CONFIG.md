@@ -21,7 +21,7 @@ The NeoForge mod creates `config/svcdvclink-discord.json` on first startup.
 - `botTokens`: bot account token pool. The current active identity capacity is controlled separately by the mod's `maxIdentities` setting (maximum 30).
 - `channelMappings`: internal ownership state maintained by the mod. Do not edit it manually; it records which generated Discord channel belongs to each SVC group so cleanup is safe.
 
-You do **not** configure player UUIDs, Discord member IDs, or channel member lists. The mod derives active players and their SVC groups from live Simple Voice Chat events, leases bot identities to those players, and derives each generated channel's bot permissions from those current assignments. Group join, leave, disconnect, and voice-server-stop events automatically trigger reconciliation. There is no `playerLinks` or `channelMembers` configuration.
+You do **not** configure player UUIDs, Discord member IDs, or channel member lists. The mod derives active players and their SVC groups from live Simple Voice Chat events, leases bot identities to those players, and derives each generated channel's bot permissions from those current assignments. Human Discord access inherits from the configured category; this lets actual Discord users join while the bridge bots represent Minecraft players. Group join, leave, disconnect, and voice-server-stop events automatically trigger reconciliation. There is no `playerLinks` or `channelMembers` configuration.
 
 The mod attempts owner-only file permissions on POSIX systems. Never commit this file, share real tokens, or put tokens in logs. After editing, run `/svcdvc reload` as an operator (permission level 3); a Minecraft restart is not required for token changes.
 
@@ -31,7 +31,8 @@ The mod attempts owner-only file permissions on POSIX systems. Never commit this
 2. Enable the Server Members Intent for each bot application in the Discord Developer Portal.
 3. Invite the bot accounts to the test server.
 4. Grant the channel-management bot **Manage Channels**, **Manage Permissions**, and **View Channels**. Bot identities also need permission to view and connect to the generated voice channels.
-5. Copy the server ID and category ID with Discord Developer Mode enabled into the JSON configuration.
+5. Configure the category permissions for the Discord members who should be able to join generated channels. The mod inherits human visibility/connect permissions from this category and adds explicit access for its bot identities.
+6. Copy the server ID and category ID with Discord Developer Mode enabled into the JSON configuration.
 6. Set `enabled = true` in `svcdvclink-server.toml` under the world's `serverconfig` folder.
 
 ## Current experimental functionality
