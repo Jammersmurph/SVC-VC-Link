@@ -14,6 +14,9 @@ import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.UUID;
 import java.util.Set;
 
 /**
@@ -29,6 +32,8 @@ public final class DiscordTokenConfig {
     public static final class Data {
         public String guildId = "";
         public List<String> botTokens = new ArrayList<>();
+        /** Explicit account links: Minecraft UUID string -> Discord user snowflake. */
+        public Map<String, String> playerLinks = new HashMap<>();
     }
 
     public static Path path() {
@@ -58,7 +63,7 @@ public final class DiscordTokenConfig {
         } catch (JsonParseException exception) {
             throw new IOException("Invalid Discord token config JSON (contents hidden)", exception);
         }
-        if (data == null || data.botTokens == null || data.guildId == null) {
+        if (data == null || data.botTokens == null || data.guildId == null || data.playerLinks == null) {
             throw new IOException("Discord token config must contain guildId and botTokens");
         }
         Set<String> unique = new HashSet<>();
@@ -71,6 +76,18 @@ public final class DiscordTokenConfig {
             cleaned.add(token);
         }
         data.botTokens = List.copyOf(cleaned);
+        Map<String, String> validLinks = new HashMap<>();
+        for (Map.Entry<String, String> entry : data.playerLinks.entrySet()) {
+            try { UUID.fromString(entry.getKey()); }
+            catch (IllegalArgumentException exception) { throw new IOException("Invalid Minecraft UUID in playerLinks"); }
+            String discordId = entry.getValue();
+            if (discordId == null || !discordId.matches("[0-9]{17,20}")) {
+                throw new IOException("Invalid Discord user ID in playerLinks");
+            }
+            if (validLinks.containsValue(discordId)) throw new IOException("A Discord account is linked to multiple Minecraft accounts");
+            validLinks.put(entry.getKey(), discordId);
+        }
+        data.playerLinks = Map.copyOf(validLinks);
         return data;
     }
 
