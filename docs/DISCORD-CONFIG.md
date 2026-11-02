@@ -21,7 +21,7 @@ You may add as many token entries as needed. The file has **no arbitrary token-l
 
 The mod creates this file locally and attempts owner-only file permissions on POSIX systems. It does not synchronize this file to Minecraft clients.
 
-**Important:** Never commit this file or real tokens to GitHub, paste them into chat, or put them in publicly accessible logs. On a shared host, protect the Minecraft server account and filesystem. Restart the server after editing; live reload is not implemented.
+**Important:** Never commit this file or real tokens to GitHub, paste them into chat, or put them in publicly accessible logs. On a shared host, protect the Minecraft server account and filesystem. After editing, run `/svcdvc reload` as an operator (permission level 3). The command restarts Discord gateways without restarting Minecraft.
 
 **Current implementation status:** Configuration file creation and validation only. Discord bot login, profile updates, voice connections, and audio bridging are not implemented yet. Adding tokens will not connect bots until those features are implemented.
 
@@ -32,3 +32,10 @@ The mod now includes an **experimental JDA gateway manager**. Once the new build
 This is **not yet a working voice bridge**: no SVC group observation, Discord channel provisioning, per-guild avatar changes or audio routing is implemented. Start with one or two test bots and do not install on production until the mod is verified.
 
 The gateway manager reports the number of JDA instances it initialized; that number is **not** proof the Discord sessions authenticated or became ready. Check Discord-side readiness during later integration testing.
+
+## Live admin commands
+
+- `/svcdvc reload` — re-read the JSON secrets file and restart gateway sessions; malformed JSON retains the existing sessions.
+- `/svcdvc status` — show how many gateway instances have been initialized (not how many have authenticated).
+
+Commands require operator permission level 3. A core mod JAR update still requires a Minecraft restart; these commands only reload configuration and Discord gateway sessions. The existing NeoForge `enabled` server config must be enabled for bot connections.
