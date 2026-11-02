@@ -4,6 +4,7 @@ import net.dv8tion.jda.api.JDA;
 import net.dv8tion.jda.api.JDABuilder;
 import net.dv8tion.jda.api.requests.GatewayIntent;
 import net.dv8tion.jda.api.entities.Guild;
+import net.dv8tion.jda.api.entities.channel.concrete.VoiceChannel;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -58,6 +59,42 @@ public final class DiscordBotManager implements AutoCloseable {
         synchronized (clients) {
             return clients.stream().map(client -> client == null || client.getStatus() != JDA.Status.CONNECTED
                     ? "" : client.getSelfUser().getId()).toList();
+        }
+    }
+
+    /** Connect one leased player identity to its group voice channel. */
+    public boolean connectToVoiceChannel(int slot, String guildId, String channelId) {
+        JDA client = clientAt(slot);
+        if (client == null || client.getStatus() != JDA.Status.CONNECTED) return false;
+        Guild guild = client.getGuildById(guildId);
+        if (guild == null) return false;
+        VoiceChannel channel = guild.getVoiceChannelById(channelId);
+        if (channel == null) return false;
+        var audio = guild.getAudioManager();
+        if (audio.getConnectedChannel() != null && audio.getConnectedChannel().getId().equals(channelId)) return true;
+        audio.openAudioConnection(channel);
+        return true;
+    }
+
+    /** Disconnect a player identity when its Minecraft player leaves every SVC group. */
+    public void disconnectVoice(int slot, String guildId) {
+        JDA client = clientAt(slot);
+        if (client == null || client.getStatus() != JDA.Status.CONNECTED) return;
+        Guild guild = client.getGuildById(guildId);
+        if (guild != null) guild.getAudioManager().closeAudioConnection();
+    }
+
+    private JDA clientAt(int slot) {
+        synchronized (clients) {
+            return slot < 0 || slot >= clients.size() ? null : clients.get(slot);
+        }
+    }
+
+    public int voiceConnectedClients() {
+        synchronized (clients) {
+            return (int) clients.stream().filter(java.util.Objects::nonNull)
+                    .filter(client -> client.getGuilds().stream()
+                            .anyMatch(guild -> guild.getAudioManager().isConnected())).count();
         }
     }
 
