@@ -65,3 +65,10 @@ Before using it:
 The sync creates a private voice channel only for groups with at least one explicitly linked Discord member. It resolves linked members through Discord REST before creating the channel rather than relying on the local member cache. It applies the @everyone visibility/connect deny as part of the channel-create request and grants access only to linked members. It deletes only channel IDs already present in `channelMappings` when their group no longer has linked active members. Unmapped Discord channels are never searched for or deleted.
 
 This is currently **manual synchronization**, not automatic event-driven sync. Run `/svcdvc sync` after group or account-link changes. Results are written to the server log. Do not use production bot tokens until this experimental behavior has been tested in a separate Discord test guild.
+
+
+### Keeping channel access in sync
+
+Each manual `/svcdvc sync` now reconciles the member permission overrides on already-created channels, not just channel creation and deletion. When a Minecraft player leaves a group or their explicit `playerLinks` entry changes, their Discord member override is revoked on the next sync; newly linked group members are granted access.
+
+The config stores `channelMembers` (Discord user IDs granted access per mod-owned channel) alongside `channelMappings`. This ownership record is used to remove only overrides previously granted by this mod. The bot requires **Manage Channels**, **Manage Permissions**, and **View Channel** access. All desired members are resolved through Discord REST before permission changes are submitted, so a failed lookup leaves the current permissions unchanged.
