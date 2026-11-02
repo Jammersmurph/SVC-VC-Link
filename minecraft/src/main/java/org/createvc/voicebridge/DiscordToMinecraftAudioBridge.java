@@ -75,7 +75,7 @@ public final class DiscordToMinecraftAudioBridge implements AutoCloseable {
     /** Downmix one JDA 48 kHz stereo PCM frame and encode it for Simple Voice Chat. */
     public void acceptPcm(UUID groupId, byte[] stereoPcm) {
         if (groupId == null) return;
-        short[] mono = downmixStereoPcm(stereoPcm);
+        short[] mono = StereoPcmConverter.downmix(stereoPcm);
         if (mono == null) return;
         GroupAudio audio;
         synchronized (this) { audio = groups.get(groupId); }
@@ -85,19 +85,6 @@ public final class DiscordToMinecraftAudioBridge implements AutoCloseable {
             byte[] opus = audio.encoder.encode(mono);
             if (opus != null && opus.length > 0) audio.channel.send(opus);
         }
-    }
-
-    /** JDA PCM is 48 kHz, 16-bit, stereo, signed big-endian: 960 samples per channel. */
-    static short[] downmixStereoPcm(byte[] pcm) {
-        if (pcm == null || pcm.length != 3840) return null;
-        short[] mono = new short[960];
-        for (int i = 0; i < mono.length; i++) {
-            int offset = i * 4;
-            short left = (short) (((pcm[offset] & 0xFF) << 8) | (pcm[offset + 1] & 0xFF));
-            short right = (short) (((pcm[offset + 2] & 0xFF) << 8) | (pcm[offset + 3] & 0xFF));
-            mono[i] = (short) (((int) left + (int) right) / 2);
-        }
-        return mono;
     }
 
     private synchronized void clear() {
