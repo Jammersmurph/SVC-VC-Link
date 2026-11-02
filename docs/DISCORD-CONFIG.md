@@ -49,3 +49,17 @@ Commands require operator permission level 3. A core mod JAR update still requir
 
 
 `channelMappings` is maintained by the mod once channel provisioning is wired: it stores SVC group UUIDs against Discord voice-channel IDs so the mod can recover ownership and clean up only channels it created. Do not manually point this map at channels you do not want the mod to manage. The map is persisted atomically while preserving bot tokens and account links.
+
+## Discord channel synchronization (experimental)
+
+The server command `/svcdvc sync` performs an administrator-triggered reconciliation. It uses the first ready bot that can see `guildId` as the channel-management bot.
+
+Before using it:
+1. Enable the **Server Members Intent** (Guild Members privileged gateway intent) for the bot applications in the Discord Developer Portal. The mod requests this intent so it can resolve explicitly linked members before granting channel access.
+2. Invite at least one configured bot to the target guild with **Manage Channels**, **View Channels**, and permission to manage voice channels.
+3. Add verified Minecraft UUID -> Discord user ID entries to `playerLinks`.
+4. Ensure the server has completed SVC group detection before running the command.
+
+The sync creates a private voice channel only for groups with at least one explicitly linked Discord member. It applies the @everyone visibility/connect deny as part of the channel-create request and grants access only to linked members. It deletes only channel IDs already present in `channelMappings` when their group no longer has linked active members. Unmapped Discord channels are never searched for or deleted.
+
+This is currently **manual synchronization**, not automatic event-driven sync. Run `/svcdvc sync` after group or account-link changes. Results are written to the server log. Do not use production bot tokens until this experimental behavior has been tested in a separate Discord test guild.
