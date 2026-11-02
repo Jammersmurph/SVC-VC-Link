@@ -1,0 +1,66 @@
+package org.createvc.voicebridge;
+
+import net.dv8tion.jda.api.JDA;
+import net.dv8tion.jda.api.JDABuilder;
+import net.dv8tion.jda.api.requests.GatewayIntent;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Discord gateway lifecycle owned by the Minecraft server.
+ * Voice channels, profiles and audio are not connected yet.
+ */
+public final class DiscordBotManager implements AutoCloseable {
+    private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
+        Thread thread = new Thread(r, "svc-dvc-discord-startup");
+        thread.setDaemon(true);
+        return thread;
+    });
+    private final List<JDA> clients = new ArrayList<>();
+    private volatile boolean closed;
+
+    /**
+     * Starts bots asynchronously; never block the Minecraft server tick thread.
+     * A failure does not print the credential or abort startup of other bots.
+     */
+    public CompletableFuture<Integer> start(List<String> tokens, int maxBots) {
+        if (maxBots < 1 || maxBots > 30) throw new IllegalArgumentException("maxBots must be 1–30");
+        List<String> selected = List.copyOf(tokens.subList(0, Math.min(tokens.size(), maxBots)));
+        return CompletableFuture.supplyAsync(() -> {
+            int started = 0;
+            for (String token : selected) {
+                if (closed) break;
+                try {
+                    JDA client = JDABuilder.createLight(token, GatewayIntent.GUILD_VOICE_STATES).build();
+                    synchronized (clients) { clients.add(client); }
+                    started++;
+                } catch (Exception exception) {
+                    // Never include exception messages here; third-party messages may include secrets.
+                    System.err.println("[SVC-DVC-Link] Discord bot gateway initialization failed for slot " + (started + 1));
+                }
+            }
+            return started;
+        }, executor);
+    }
+
+    public int connectedClients() {
+        synchronized (clients) { return clients.size(); }
+    }
+
+    @Override
+    public void close() {
+        closed = true;
+        executor.shutdownNow();
+        synchronized (clients) {
+            for (JDA client : clients) client.shutdown();
+            clients.clear();
+        }
+        try { executor.awaitTermination(3, TimeUnit.SECONDS); }
+        catch (InterruptedException exception) { Thread.currentThread().interrupt(); }
+    }
+}
