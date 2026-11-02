@@ -21,6 +21,7 @@ public final class SvcDvcLink {
     private GroupIdentityCoordinator identities;
     private final GroupChannelPlanner channelPlanner = new GroupChannelPlanner();
     private String activeGuildId = "";
+    private volatile String lastSyncFingerprint = "";
 
     public SvcDvcLink(ModContainer container) {
         container.registerConfig(ModConfig.Type.SERVER, BridgeConfig.SPEC);
@@ -125,10 +126,16 @@ public final class SvcDvcLink {
             var guild = manager.coordinatorGuild(data.guildId);
             if (guild == null) return;
             var state = identitySnapshot();
-            DiscordGroupSynchronizer.synchronize(guild, data, state, botIds, result ->
-                    System.out.println("[SVC-DVC-Link] Automatic group sync: created=" + result.created()
-                            + ", deleted=" + result.deleted() + ", updated=" + result.updated()
-                            + ", skipped=" + result.skipped() + ", failed=" + result.failed()));
+            String fingerprint = data.guildId + "|" + data.categoryId + "|" + botIds + "|" + state.assignments();
+            if (fingerprint.equals(lastSyncFingerprint)) return;
+            DiscordGroupSynchronizer.synchronize(guild, data, state, botIds, result -> {
+                System.out.println("[SVC-DVC-Link] Automatic group sync: created=" + result.created()
+                        + ", deleted=" + result.deleted() + ", updated=" + result.updated()
+                        + ", skipped=" + result.skipped() + ", failed=" + result.failed());
+                // If another membership event arrived while this sync was running, retry against the latest snapshot.
+                scheduleAutomaticSync();
+            });
+            lastSyncFingerprint = fingerprint;
         } catch (IOException | IllegalStateException exception) {
             System.err.println("[SVC-DVC-Link] Automatic group synchronization could not start; check configuration and logs.");
         }
@@ -155,6 +162,7 @@ public final class SvcDvcLink {
         }
         if (bots != null) bots.close();
         bots = null;
+        lastSyncFingerprint = "";
         channelPlanner.clear();
         if (identities != null) identities.clear();
         identities = new GroupIdentityCoordinator(BridgeConfig.MAX_IDENTITIES.get());
