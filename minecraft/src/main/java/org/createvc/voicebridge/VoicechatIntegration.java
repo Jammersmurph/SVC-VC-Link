@@ -37,9 +37,7 @@ public final class VoicechatIntegration implements VoicechatPlugin {
             PLAYER_GROUPS.remove(event.getConnection().getPlayer().getUuid());
         });
         registration.registerEvent(PlayerDisconnectedEvent.class, event -> {
-            if (event.getConnection() != null) {
-                PLAYER_GROUPS.remove(event.getConnection().getPlayer().getUuid());
-            }
+            PLAYER_GROUPS.remove(event.getPlayerUuid());
         });
         registration.registerEvent(VoicechatServerStoppedEvent.class, event -> PLAYER_GROUPS.clear());
     }
