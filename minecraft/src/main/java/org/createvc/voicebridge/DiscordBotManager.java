@@ -37,8 +37,9 @@ public final class DiscordBotManager implements AutoCloseable {
             for (int slot = 0; slot < selected.size(); slot++) {
                 String token = selected.get(slot);
                 if (closed) break;
+                JDA client = null;
                 try {
-                    JDA client = JDABuilder.createLight(token, GatewayIntent.GUILD_VOICE_STATES, GatewayIntent.GUILD_MEMBERS).build();
+                    client = JDABuilder.createLight(token, GatewayIntent.GUILD_VOICE_STATES, GatewayIntent.GUILD_MEMBERS).build();
                     client.awaitReady();
                     synchronized (clients) { clients.add(client); }
                     started++;
