@@ -218,6 +218,8 @@ public final class SvcDvcLink {
         Integer slot = audioSlots.get(connection.getPlayer().getUuid());
         DiscordBotManager manager = bots;
         if (slot == null || manager == null) return;
+        // Never forward SVC whispers into the shared Discord group channel.
+        if (event.getPacket().isWhispering()) return;
         byte[] opus = event.getPacket().getOpusEncodedData();
         if (opus != null && opus.length > 0) manager.forwardMinecraftAudio(slot, opus);
     }
