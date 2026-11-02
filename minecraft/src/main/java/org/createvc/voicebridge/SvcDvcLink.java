@@ -88,12 +88,16 @@ public final class SvcDvcLink {
                     GroupIdentityCoordinator.Snapshot groups = identitySnapshot();
                     int ready = bots == null ? 0 : bots.readyClients();
                     int inGuild = bots == null ? 0 : bots.guildVisibleClients(activeGuildId);
+                    DiscordBotManager.AudioMetrics audio = bots == null
+                            ? new DiscordBotManager.AudioMetrics(0, 0, 0, 0) : bots.audioMetrics();
                     GroupChannelPlanner.Plan channels = channelPlanner.plan(VoicechatIntegration.snapshot());
                     context.getSource().sendSuccess(
                             () -> Component.literal("SVC-DVC-Link: " + count
                                     + " gateway instances initialized, " + ready + " ready, "
                                     + inGuild + " seeing configured Discord guild, "
                                     + (bots == null ? 0 : bots.voiceConnectedClients()) + " connected to Discord voice; "
+                                    + "audio frames received=" + audio.received() + ", sent=" + audio.sent()
+                                    + ", dropped=" + audio.dropped() + ", queued=" + audio.queued() + "; "
                                     + VoicechatIntegration.snapshot().size()
                                     + " Minecraft players tracked in SVC groups; "
                                     + groups.assignments().size() + " identity slots leased across "
