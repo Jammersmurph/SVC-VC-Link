@@ -6,6 +6,11 @@ Minecraft-first bridge between **Simple Voice Chat** and Discord for Minecraft 1
 Server-side installation only: Simple Voice Chat plus this mod. No separate
 service or companion client mod is required.
 
+**Configure it in-game:** operators can manage most settings with `/svcdvc`
+commands—Discord server/category IDs, bot capacity, display options, bot invites,
+and more. Changes apply without restarting Minecraft. Only bot tokens need
+private handling; editing the server's secrets file is recommended.
+
 **New here?** Follow the [step-by-step setup guide](docs/SETUP.md) to create your
 Discord bots, connect the server, and expand your bot pool.
 
@@ -64,6 +69,36 @@ The mod artifact is produced under `minecraft/build/libs/`.
 The build also checks the packaged runtime and loads its native libraries;
 see [packaging and server verification](docs/PACKAGING.md).
 
+## In-game configuration
+
+Most configuration can be managed directly in Minecraft by an operator
+(permission level 3), without editing files or restarting the server.
+
+| Command | What it does |
+| --- | --- |
+| `/svcdvc config show` | Show non-secret settings. |
+| `/svcdvc config enabled false` / `true` | Disable or enable the bridge. |
+| `/svcdvc config guild <serverId>` | Set the Discord server. Disable the bridge first. |
+| `/svcdvc config category <categoryId>` | Set the voice-channel category. Disable the bridge first. |
+| `/svcdvc config maxBots <1–30>` | Set active bot capacity. |
+| `/svcdvc config presenceActionBar false` | Hide action-bar text while keeping native indicators. |
+| `/svcdvc config presenceMessages false` | Hide Discord join/leave chat notices. |
+| `/svcdvc config presenceGroupList true` | Show Discord participants in SVC's native group list. |
+| `/svcdvc bot list` | Check configured bot slots and readiness, without revealing tokens. |
+| `/svcdvc bot invite <slot>` | Get a clickable invite for a configured bot. |
+| `/svcdvc bot remove <slot>` | Remove a bot from the configured pool. |
+| `/svcdvc reload` | Apply private JSON file edits and reconnect gateways. |
+| `/svcdvc status` | Check bridge status. |
+| `/svcdvc sync` | Manually repair channel synchronization if needed. |
+
+Players can use `/svcdvc participants` to see their group's Discord participants.
+In the server console, omit the leading `/`.
+
+**Security:** never enter bot tokens in Minecraft chat. Add them to the private
+`config/svcdvclink-discord.json` file, then reload. Changing the Discord destination
+requires cleaning up existing owned channels first; replacing the mod JAR still
+requires a server restart.
+
 ## Setup walkthrough
 
 ### 1. Install on your Minecraft server
@@ -114,9 +149,10 @@ causes `4014 DISALLOWED_INTENTS` and blocks automatic synchronization.
 1. Create a Discord category for generated voice channels and set its human role permissions.
 2. Enable Discord **User Settings → Advanced → Developer Mode**. Copy your server
    ID and the category ID using their right-click menus.
-3. Keep the bridge disabled with `/svcdvc config enabled false` while setting it up.
-4. Fill in `guildId`, `categoryId`, and `botTokens` in
-   `config/svcdvclink-discord.json`. Preserve `channelMappings`; the mod manages it.
+3. Run `/svcdvc config enabled false`, then set the IDs in-game with
+   `/svcdvc config guild <serverId>` followed by `/svcdvc config category <categoryId>`.
+4. Add your token to `botTokens` in the private `config/svcdvclink-discord.json` file.
+   Preserve the other settings and `channelMappings`; the mod manages channel ownership.
 5. Run `/svcdvc bot invite 1`, open its link, and invite the bot to your Discord server.
 6. Approve **View Channels**, **Manage Channels**, **Manage Permissions / Manage Roles**,
    **Connect**, **Speak**, and **Change Nickname**. Administrator is not required.
