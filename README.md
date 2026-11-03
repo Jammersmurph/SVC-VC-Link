@@ -64,19 +64,97 @@ The mod artifact is produced under `minecraft/build/libs/`.
 The build also checks the packaged runtime and loads its native libraries;
 see [packaging and server verification](docs/PACKAGING.md).
 
-## First test plan
+## Setup walkthrough
 
-1. Use a disposable NeoForge 1.21.1 dedicated test server with a matching Simple Voice Chat server mod.
-2. Install the built SVC-DVC-Link JAR.
-3. Start once to generate `config/svcdvclink-discord.json`.
-4. Configure one test bot token, the test guild ID, and the ID of the category where generated voice channels should live. Enable the bot's Server Members Intent in the Discord Developer Portal.
-5. Grant the bot Manage Channels, Manage Permissions, View Channels and Change Nickname in the test guild, plus voice Connect/Speak.
-6. Configure the NeoForge server option `enabled = true`, restart, and check `/svcdvc status`.
-7. Join an SVC group with a Minecraft account. The mod should automatically create the corresponding Discord voice channel and connect that player's assigned bot identity.
-8. Speak in Minecraft and verify that the player's bot transmits the audio in the corresponding Discord channel.
-9. Move to another SVC group and verify that the bot moves to the corresponding Discord channel; leave the group and verify the bot disconnects and the unused channel is cleaned up.
+### 1. Install on your Minecraft server
 
-Do not use production Discord tokens or the live CreateVC guild during this first test.
+Stop your NeoForge 1.21.1 server, back up its configuration, and place the release
+JAR in `mods/` alongside Simple Voice Chat. Start the server once to generate
+`config/svcdvclink-discord.json`. Players only need normal Simple Voice Chat.
+
+### 2. Create a Discord application
+
+Open the [Discord Developer Portal](https://discord.com/developers/applications),
+choose **Create / New Application**, and name it something like **SVC Link 1**.
+An application icon is optional.
+
+![Discord application General Information page with the SVC Link 1 name and icon](https://raw.githubusercontent.com/Jammersmurph/SVC-DVC-Link/main/docs/images/setup/02-application-details.png)
+
+### 3. Open the Bot page
+
+Select **Bot** in the sidebar. If Discord offers an **Add Bot** button, use it.
+
+![Discord Developer Portal sidebar with Bot selected](https://raw.githubusercontent.com/Jammersmurph/SVC-DVC-Link/main/docs/images/setup/03-bot-menu.png)
+
+Set the bot's username and icon if you like. A banner is not required.
+
+![Discord Bot settings showing the bot icon, username, and token section](https://raw.githubusercontent.com/Jammersmurph/SVC-DVC-Link/main/docs/images/setup/04-bot-profile.png)
+
+### 4. Copy the bot token privately
+
+Under **Token**, use **Reset Token** if needed, then copy the token somewhere
+private. Resetting it invalidates the previous token.
+
+![Reset Token button in Discord bot settings; no token is displayed](https://raw.githubusercontent.com/Jammersmurph/SVC-DVC-Link/main/docs/images/setup/05-reset-token.png)
+
+**Treat tokens like passwords.** Never put them in Minecraft chat, screenshots,
+GitHub, or support messages. Server panels may also log console commands, so
+enter tokens in the private configuration file instead.
+
+### 5. Enable Server Members Intent
+
+On the same Bot page, scroll to **Privileged Gateway Intents**, enable
+**Server Members Intent**, and save. **Do this for every bot.** Missing this step
+causes `4014 DISALLOWED_INTENTS` and blocks automatic synchronization.
+
+![Server Members Intent enabled in Discord bot settings](https://raw.githubusercontent.com/Jammersmurph/SVC-DVC-Link/main/docs/images/setup/06-server-members-intent.png)
+
+### 6. Configure and invite your bot
+
+1. Create a Discord category for generated voice channels and set its human role permissions.
+2. Enable Discord **User Settings → Advanced → Developer Mode**. Copy your server
+   ID and the category ID using their right-click menus.
+3. Keep the bridge disabled with `/svcdvc config enabled false` while setting it up.
+4. Fill in `guildId`, `categoryId`, and `botTokens` in
+   `config/svcdvclink-discord.json`. Preserve `channelMappings`; the mod manages it.
+5. Run `/svcdvc bot invite 1`, open its link, and invite the bot to your Discord server.
+6. Approve **View Channels**, **Manage Channels**, **Manage Permissions / Manage Roles**,
+   **Connect**, **Speak**, and **Change Nickname**. Administrator is not required.
+
+See the [full setup guide](docs/SETUP.md#4-save-the-ids-and-token) for the JSON example.
+
+### 7. Enable and test
+
+For a one-bot setup, run these as an operator:
+
+```text
+/svcdvc config maxBots 1
+/svcdvc config enabled true
+/svcdvc bot list
+/svcdvc status
+```
+
+Wait for the bot to become ready. Create or join an SVC group in Minecraft:
+a Discord voice channel with the group's name should appear automatically.
+Join it with a human Discord account and test speech in both directions.
+Open SVC's group screen to see Discord participants and native speaking indicators.
+
+### 8. Expand when you need more capacity
+
+**One bot represents one Minecraft player at a time, not one group.** Bots are
+shared across groups and reassigned automatically. Human Discord participants
+do not each need a bot.
+
+![Example pool of eight Discord applications named SVC Link 1 through SVC Link 8](https://raw.githubusercontent.com/Jammersmurph/SVC-DVC-Link/main/docs/images/setup/01-bot-pool.png)
+
+Repeat the bot-creation steps, including **Server Members Intent**, for each
+additional bot. Append its distinct token to the private JSON file and invite
+each account with `/svcdvc bot invite 2`, `/svcdvc bot invite 3`, and so on.
+Set `/svcdvc config maxBots 8` for an eight-bot pool, then run `/svcdvc reload`.
+Check `/svcdvc bot list`: every active bot must be ready for automatic sync.
+
+You can start with one bot and expand up to 30. Configuration changes do not
+require a Minecraft restart; replacing the mod JAR does.
 
 ## Configuration and security
 
