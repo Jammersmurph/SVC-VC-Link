@@ -1,0 +1,151 @@
+# Discord configuration
+
+For a beginner walkthrough, start with the [step-by-step setup guide](SETUP.md).
+
+The NeoForge mod creates `config/svcdvclink-discord.json` on first startup.
+
+```json
+{
+  "guildId": "YOUR_DISCORD_SERVER_ID",
+  "categoryId": "YOUR_DISCORD_CATEGORY_ID",
+  "botTokens": [
+    "FIRST_BOT_TOKEN",
+    "SECOND_BOT_TOKEN"
+  ],
+  "channelMappings": {}
+}
+```
+
+## What you configure
+
+- `guildId`: Discord server where the bridge operates.
+- `categoryId`: category in that server where SVC group voice channels are created.
+- `botTokens`: bot account token pool. The current active identity capacity is controlled separately by the mod's `maxIdentities` setting (maximum 30).
+- `channelMappings`: internal ownership state maintained by the mod. Do not edit it manually; it records which generated Discord channel belongs to each SVC group so cleanup is safe.
+
+You do **not** configure player UUIDs, Discord member IDs, or channel member lists. The mod derives active players and their SVC groups from live Simple Voice Chat events, leases bot identities to those players, and derives each generated channel's bot permissions from those current assignments. Human Discord access inherits from the configured category; this lets actual Discord users join while the bridge bots represent Minecraft players. Group join, leave, disconnect, and voice-server-stop events automatically trigger reconciliation. There is no `playerLinks` or `channelMembers` configuration.
+
+The mod attempts owner-only file permissions on POSIX systems. Never commit this file, share real tokens, or put tokens in logs. After editing, run `/svcdvc reload` as an operator (permission level 3); a Minecraft restart is not required for token changes.
+
+## Bot setup commands
+
+- **Server console only:** `svcdvc bot add <token>` validates the token with Discord,
+  saves it without changing the guild/category/channel mappings, restarts the
+  gateways, and prints an invite link. Invalid tokens are not saved. This command
+  is unavailable to players, command blocks and RCON.
+- **Operators (level 3):** `/svcdvc bot list` lists one-based slots and gateway
+  readiness without displaying tokens.
+- `/svcdvc bot invite <slot>` validates an existing token and returns a clickable
+  invite URL, preselecting the configured guild. No token is included in the URL.
+- `/svcdvc bot remove <slot>` removes a configured token and restarts gateways.
+  Later slots are renumbered. This does not kick the bot from Discord.
+
+**Security:** AMP and other console frontends may retain command input in logs
+or history even though the mod never echoes the token. Editing the owner-only
+JSON file remains the safer option. Never enter token-bearing commands in
+Minecraft chat, share screenshots of them, or paste tokens into support chats.
+
+A Discord administrator still has to open and approve each invite; the mod
+cannot automatically add accounts to a Discord guild. Enable **Server Members
+Intent** for each bot in the Developer Portal, approve the requested channel
+permissions, then run `/svcdvc reload` after inviting. The bridge must be enabled
+and the guild/category configured as described below.
+
+## In-game settings (operators, level 3)
+
+- `/svcdvc config show` displays non-secret settings only.
+- `/svcdvc config enabled false` disables the bridge and disconnects gateways.
+- `/svcdvc config guild <server-id>` saves the guild; changing guild clears the
+  old category so it cannot accidentally target the wrong server.
+- `/svcdvc config category <category-id>` selects where new group channels go.
+- `/svcdvc config maxBots <1–30>` saves the active bot capacity.
+- `/svcdvc config enabled true` saves the enabled state and restarts gateways.
+
+Disable the bridge before editing its destination. Destination changes are
+blocked while owned channel mappings remain: clean up groups in the old
+destination first, rather than orphaning channels or silently changing access.
+JSON edits preserve tokens and internal ownership mappings; enabled/capacity
+changes are saved through NeoForge's server configuration. Settings and bot
+pool changes take effect without a Minecraft restart.
+
+## Discord setup
+
+1. Create a dedicated test Discord server and a category for generated voice channels.
+2. Enable the Server Members Intent for each bot application in the Discord Developer Portal.
+3. Invite the bot accounts to the test server.
+4. Grant the channel-management bot **Manage Channels**, **Manage Permissions**, and **View Channels**. Bot identities also need voice **Connect/Speak** and **Change Nickname**. Approve a fresh `/svcdvc bot invite <slot>` link if an existing bot lacks the nickname permission.
+5. Configure the category permissions for the Discord members who should be able to join generated channels. The mod inherits human visibility/connect permissions from this category and adds explicit access for its bot identities.
+6. Copy the server ID and category ID with Discord Developer Mode enabled into the JSON configuration.
+7. Run `/svcdvc config enabled true` to save the enabled setting and start the bridge.
+
+## Current experimental functionality
+
+- JDA gateway sessions start from the token pool.
+- `/svcdvc status` reports gateway readiness and group/identity counts.
+- `/svcdvc groups` reports observed SVC groups.
+- `/svcdvc sync` manually reconciles private Discord channels against the live Minecraft group-to-bot assignment snapshot.
+- Channel mappings are persisted so the mod can recover ownership and delete only channels it created.
+- On existing channels, permissions are reconciled from the currently assigned bot identities; no human Discord account linking or persisted member list is needed.
+- Bot gateway startup waits for each configured session to become ready before automatic provisioning begins. Discord voice sessions use JDA 6 with DAVE encryption through the Java 21-compatible libdave-jvm JNI implementation. Membership changes received during an in-flight sync are reconciled again afterward.
+- After a group channel is reconciled, each assigned bot identity connects to that Discord voice channel. The bot's send handler receives that Minecraft player's pre-encoded Opus microphone frames through a bounded queue. Frames are dropped under sustained congestion rather than blocking the Minecraft voice thread.
+- `/svcdvc status` includes the number of bot accounts currently connected to Discord voice.
+- Channel names follow SVC group names. A leased bot temporarily adopts its
+  player's username as a guild-local nickname while in voice, then restores its
+  original nickname on release/disconnect. Its account username/avatar are unchanged.
+- Human Discord speech is downmixed, encoded and sent only to the matching SVC
+  group. Bot-originated audio is excluded to prevent feedback.
+- Human Discord occupants keep their channel and SVC group open when Minecraft
+  members leave. Bots alone do not count. Retention does not recreate groups
+  across a Minecraft restart.
+
+Two-way audio, matching group names, player nicknames and Discord-only group
+retention have passed real-server tests, as have native SVC group-list entries
+for human Discord participants. The per-person audio routing used for native
+speaking rings has also passed live client testing. Custom avatars remain
+ongoing work. Use a disposable guild for initial setup and permission testing.
+
+## Build and restart expectations
+
+A change to the mod JAR requires restarting the Minecraft server. Editing the local JSON token/config file can be applied with `/svcdvc reload`.
+
+## Server-only Discord presence
+
+Players in an SVC group can run `/svcdvc participants` without operator
+permission. It lists human Discord participants in **their own group's** mapped
+voice channel, including recent speakers. There is no command argument for
+viewing another group's roster. All administrative commands remain level 3.
+
+The server also sends group-local chat notices when Discord humans join/leave,
+and refreshes an action-bar roster/speaking indicator once per second. Bots are
+excluded. Names are sanitized before display; unavailable gateways are reported
+as unavailable rather than treated as everyone leaving. Speaking indicators
+expire after one second without audible speech.
+
+Operators can toggle these without a restart:
+
+```text
+/svcdvc config presenceMessages false
+/svcdvc config presenceActionBar false
+/svcdvc config presenceGroupList true
+```
+
+The corresponding server-config keys are `discordPresenceMessages`,
+`discordPresenceActionBar`, and `discordPresenceGroupList` (all default true).
+Disable the action bar if another mod uses the same display area.
+
+The native-list adapter sends SVC's existing player-state packets
+to members of the matching group. Human Discord participants appear as
+`[Discord] Name` with a default Minecraft head in the normal SVC group list.
+They are client-only voice-chat entries, not Minecraft players: no entities,
+tab-list entries, player slots, or additional client mods are involved. Names
+are removed when users leave or a Minecraft recipient changes group. Only the
+recipient's own group roster is sent, and synthetic IDs cannot overwrite online
+Minecraft player IDs.
+
+This adapter targets the SVC 2.6.27 protocol and has passed a live client test.
+The earlier Beta 1 mixes inbound audio by group. Version 0.1.0 instead routes
+each human Discord speaker through a separate audio
+stream with the same UUID as their native entry, enabling native speaking rings
+and per-person volume controls. Silent PCM is not continuously forwarded, and
+streams are released when participants or recipient groups leave. This audio
+routing has passed live client testing. Text presence remains an optional fallback.

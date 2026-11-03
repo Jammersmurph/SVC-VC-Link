@@ -26,11 +26,14 @@ class OpusAudioSendHandlerTest {
         for (int i = 0; i < 11; i++) handler.offer(new byte[]{(byte) i});
 
         assertEquals(10, handler.queuedFrames());
-        assertEquals(1, handler.droppedFrames());
-        assertEquals(11, handler.receivedFrames());
-        assertEquals(1, handler.provide20MsAudio().get());
-        assertEquals(10, handler.provide20MsAudio().get());
-        assertEquals(2, handler.sentFrames());
+        assertEquals(1L, handler.droppedFrames());
+        assertEquals(11L, handler.receivedFrames());
+        assertEquals((byte) 1, handler.provide20MsAudio().get());
+        assertEquals((byte) 2, handler.provide20MsAudio().get());
+        for (int expected = 3; expected <= 10; expected++) {
+            assertEquals((byte) expected, handler.provide20MsAudio().get());
+        }
+        assertEquals(10L, handler.sentFrames());
     }
 
     @Test

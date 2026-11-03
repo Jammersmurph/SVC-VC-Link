@@ -1,0 +1,33 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="All Rights Reserved"
+
+[[mods]]
+modId="svcdvclink"
+version="0.1.0"
+displayName="SVC-DVC Link"
+description='''Simple Voice Chat / Discord bridge foundation.'''
+
+[[mixins]]
+config="svcdvclink.mixins.json"
+
+[[dependencies.svcdvclink]]
+modId="neoforge"
+type="required"
+versionRange="[21.1,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.svcdvclink]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.svcdvclink]]
+modId="voicechat_api"
+type="required"
+versionRange="[2.6.0,)"
+ordering="AFTER"
+side="BOTH"
