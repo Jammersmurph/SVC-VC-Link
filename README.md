@@ -78,24 +78,24 @@ Open the [Discord Developer Portal](https://discord.com/developers/applications)
 choose **Create / New Application**, and name it something like **SVC Link 1**.
 An application icon is optional.
 
-![Discord application General Information page with the SVC Link 1 name and icon](https://raw.githubusercontent.com/Jammersmurph/SVC-DVC-Link/main/docs/images/setup/02-application-details.png)
+![Discord application General Information page with the SVC Link 1 name and icon](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/02-application-details.png)
 
 ### 3. Open the Bot page
 
 Select **Bot** in the sidebar. If Discord offers an **Add Bot** button, use it.
 
-![Discord Developer Portal sidebar with Bot selected](https://raw.githubusercontent.com/Jammersmurph/SVC-DVC-Link/main/docs/images/setup/03-bot-menu.png)
+![Discord Developer Portal sidebar with Bot selected](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/03-bot-menu.png)
 
 Set the bot's username and icon if you like. A banner is not required.
 
-![Discord Bot settings showing the bot icon, username, and token section](https://raw.githubusercontent.com/Jammersmurph/SVC-DVC-Link/main/docs/images/setup/04-bot-profile.png)
+![Discord Bot settings showing the bot icon, username, and token section](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/04-bot-profile.png)
 
 ### 4. Copy the bot token privately
 
 Under **Token**, use **Reset Token** if needed, then copy the token somewhere
 private. Resetting it invalidates the previous token.
 
-![Reset Token button in Discord bot settings; no token is displayed](https://raw.githubusercontent.com/Jammersmurph/SVC-DVC-Link/main/docs/images/setup/05-reset-token.png)
+![Reset Token button in Discord bot settings; no token is displayed](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/05-reset-token.png)
 
 **Treat tokens like passwords.** Never put them in Minecraft chat, screenshots,
 GitHub, or support messages. Server panels may also log console commands, so
@@ -107,7 +107,7 @@ On the same Bot page, scroll to **Privileged Gateway Intents**, enable
 **Server Members Intent**, and save. **Do this for every bot.** Missing this step
 causes `4014 DISALLOWED_INTENTS` and blocks automatic synchronization.
 
-![Server Members Intent enabled in Discord bot settings](https://raw.githubusercontent.com/Jammersmurph/SVC-DVC-Link/main/docs/images/setup/06-server-members-intent.png)
+![Server Members Intent enabled in Discord bot settings](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/06-server-members-intent.png)
 
 ### 6. Configure and invite your bot
 
@@ -145,7 +145,7 @@ Open SVC's group screen to see Discord participants and native speaking indicato
 shared across groups and reassigned automatically. Human Discord participants
 do not each need a bot.
 
-![Example pool of eight Discord applications named SVC Link 1 through SVC Link 8](https://raw.githubusercontent.com/Jammersmurph/SVC-DVC-Link/main/docs/images/setup/01-bot-pool.png)
+![Example pool of eight Discord applications named SVC Link 1 through SVC Link 8](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/01-bot-pool.png)
 
 Repeat the bot-creation steps, including **Server Members Intent**, for each
 additional bot. Append its distinct token to the private JSON file and invite
