@@ -183,11 +183,26 @@ do not each need a bot.
 
 ![Example pool of eight Discord applications named SVC Link 1 through SVC Link 8](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/01-bot-pool.png)
 
-Repeat the bot-creation steps, including **Server Members Intent**, for each
-additional bot. Append its distinct token to the private JSON file and invite
-each account with `/svcdvc bot invite 2`, `/svcdvc bot invite 3`, and so on.
-Set `/svcdvc config maxBots 8` for an eight-bot pool, then run `/svcdvc reload`.
-Check `/svcdvc bot list`: every active bot must be ready for automatic sync.
+**Create a bot → add it → invite it → repeat.** Each additional bot adds capacity
+for one more simultaneous Minecraft player, whether in the same group or another group.
+
+1. Repeat the Developer Portal steps above for a new bot, including **Server Members Intent**.
+2. In the **Minecraft server console only**, run:
+
+   ```text
+   svcdvc bot add <token>
+   ```
+
+   This validates and saves the token, assigns a slot, prints an invite link,
+   and reloads the bot gateways. **Never run token commands in player chat.**
+3. Open the printed invite and approve it. You can also retrieve it in-game with
+   `/svcdvc bot invite <slot>`—for example, `/svcdvc bot invite 2` for the second bot.
+4. Repeat for bot 3, bot 4, and so on. Increase `/svcdvc config maxBots <count>`
+   to match the pool you want active, then run `/svcdvc reload` after approving invites.
+5. Check `/svcdvc bot list`: every active bot must be ready for automatic sync.
+
+**Token safety:** console panels such as AMP may record command input. Editing
+`botTokens` in the private JSON file and running `/svcdvc reload` is the safer alternative.
 
 You can start with one bot and expand up to 30. Configuration changes do not
 require a Minecraft restart; replacing the mod JAR does.
