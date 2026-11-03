@@ -1,7 +1,6 @@
 package org.createvc.voicebridge;
 
 import net.dv8tion.jda.api.audio.AudioReceiveHandler;
-import net.dv8tion.jda.api.audio.CombinedAudio;
 import net.dv8tion.jda.api.audio.UserAudio;
 import net.dv8tion.jda.api.entities.User;
 
@@ -26,7 +25,7 @@ public final class DiscordAudioReceiveHandler implements AudioReceiveHandler {
 
     @Override
     public boolean canReceiveCombined() {
-        return true;
+        return false;
     }
 
     @Override
@@ -35,7 +34,10 @@ public final class DiscordAudioReceiveHandler implements AudioReceiveHandler {
     @Override
     public void handleUserAudio(UserAudio audio) {
         if (audio == null || !includeUserInCombinedAudio(audio.getUser())) return;
-        if (hasSpeech(audio.getAudioData(1.0))) speakingListener.accept(audio.getUser().getId());
+        byte[] pcm = audio.getAudioData(1.0);
+        String userId = audio.getUser().getId();
+        if (hasSpeech(pcm)) speakingListener.accept(userId);
+        bridge.acceptPcm(groupId, userId, pcm);
     }
 
     static boolean hasSpeech(byte[] pcm) {
@@ -52,9 +54,4 @@ public final class DiscordAudioReceiveHandler implements AudioReceiveHandler {
         return user != null && !user.isBot();
     }
 
-    @Override
-    public void handleCombinedAudio(CombinedAudio audio) {
-        if (audio == null || audio.getUsers().isEmpty()) return;
-        bridge.acceptPcm(groupId, audio.getAudioData(1.0));
-    }
 }

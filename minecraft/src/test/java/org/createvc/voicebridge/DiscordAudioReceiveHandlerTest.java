@@ -15,13 +15,17 @@ class DiscordAudioReceiveHandlerTest {
         List<String> speakers = new ArrayList<>();
         try (var bridge = new DiscordToMinecraftAudioBridge()) {
             var handler = new DiscordAudioReceiveHandler(java.util.UUID.randomUUID(), bridge, speakers::add);
+            assertFalse(handler.canReceiveCombined());
+            assertTrue(handler.canReceiveUser());
             short[] speech = new short[1920];
             speech[0] = 1000;
             handler.handleUserAudio(new UserAudio(user(true), speech));
             handler.handleUserAudio(new UserAudio(user(false), new short[1920]));
             handler.handleUserAudio(null);
             assertTrue(speakers.isEmpty());
+            assertEquals(1, bridge.metrics().received(), "Only human audio reaches the bridge");
             handler.handleUserAudio(new UserAudio(user(false), speech));
+            assertEquals(2, bridge.metrics().received(), "Individual human speech is forwarded");
             assertEquals(List.of("111111111111111111"), speakers);
             assertFalse(DiscordAudioReceiveHandler.hasSpeech(new byte[1]));
             assertFalse(handler.includeUserInCombinedAudio(user(true)));

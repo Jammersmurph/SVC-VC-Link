@@ -2,13 +2,13 @@
 
 Minecraft-first bridge between **Simple Voice Chat** and Discord for Minecraft 1.21.1 / NeoForge 21.1.x.
 
-**Beta:** [0.1.0 Beta 1](https://github.com/Jammersmurph/SVC-DVC-Link/releases/tag/v0.1.0-beta.1).
+**Latest stable:** [0.1.0](https://github.com/Jammersmurph/SVC-DVC-Link/releases/tag/v0.1.0).
 Server-side installation only: Simple Voice Chat plus this mod. No separate
 service or companion client mod is required.
 
-## Current development status
+## Current release
 
-The `dev` branch contains an experimental NeoForge mod foundation with:
+Version 0.1.0 provides:
 - Simple Voice Chat group join/leave observation.
 - Local Discord bot token, guild and category configuration.
 - JDA 6.7.0 gateway startup with DAVE voice encryption (Java 21-compatible JNI implementation).
@@ -21,6 +21,7 @@ The `dev` branch contains an experimental NeoForge mod foundation with:
 - Unit tests for identity leasing and channel lifecycle planning.
 - Operator bot/configuration commands, including clickable Discord invite links.
 - Human Discord participants shown as `[Discord] Name` entries in SVC's normal group list.
+- Native speaking rings and individual volume controls through per-person Discord audio streams.
 - Optional group-local chat/action-bar presence and `/svcdvc participants` for players.
 
 **Verified on the test server:** creating an SVC group creates a Discord voice
@@ -31,11 +32,13 @@ remains in Discord. Human Discord participants also appear in the normal SVC
 group-member screen on an unmodified SVC client. Group creation is tracked
 separately from joining an existing group, as required by the SVC API.
 
-**Beta limitations:** default heads only; native speaking rings and per-person
-volume sliders are not yet connected to Discord participants because inbound
-audio is still mixed by group. Retention is for the current server session;
-non-persistent SVC groups are not reconstructed across restarts. Test only in a
-disposable Discord guild. See [beta notes](docs/BETA.md).
+The native-speaking candidate has also passed live client testing.
+
+**Limitations:** default heads only. Retention is for the current server session;
+non-persistent SVC groups are not reconstructed across restarts. The tested
+runtime is Linux x86-64 with SVC 2.6.27. See [release notes](docs/RELEASE-0.1.0.md)
+for compatibility and installation details. The earlier [beta notes](docs/BETA.md)
+describe Beta 1 only.
 
 ## Runtime and build
 

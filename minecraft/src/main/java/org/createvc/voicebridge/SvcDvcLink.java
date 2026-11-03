@@ -165,6 +165,7 @@ public final class SvcDvcLink {
         if (server.getTickCount() % 20 != 0) return;
         DiscordBotManager manager = bots;
         if (!BridgeConfig.ENABLED.get() || manager == null) {
+            inboundAudio.updateParticipants(java.util.Map.of());
             discordPresence.clear();
             presenceAvailable = false;
             presenceInitialized = false;
@@ -177,6 +178,7 @@ public final class SvcDvcLink {
             var current = manager.participantsForGroups(activeGuildId, mappedChannels);
             presenceAvailable = current.isPresent();
             if (current.isPresent()) {
+                inboundAudio.updateParticipants(current.get());
                 var changes = discordPresence.update(current.get());
                 if (presenceInitialized && BridgeConfig.PRESENCE_MESSAGES.get()) {
                     for (var change : changes) {

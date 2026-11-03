@@ -98,8 +98,9 @@ pool changes take effect without a Minecraft restart.
 
 Two-way audio, matching group names, player nicknames and Discord-only group
 retention have passed real-server tests, as have native SVC group-list entries
-for human Discord participants. Custom avatars, native speaking rings and
-per-person volume control remain ongoing work. Test only in a disposable guild.
+for human Discord participants. The per-person audio routing used for native
+speaking rings has also passed live client testing. Custom avatars remain
+ongoing work. Use a disposable guild for initial setup and permission testing.
 
 ## Build and restart expectations
 
@@ -130,7 +131,7 @@ The corresponding server-config keys are `discordPresenceMessages`,
 `discordPresenceActionBar`, and `discordPresenceGroupList` (all default true).
 Disable the action bar if another mod uses the same display area.
 
-The experimental native-list adapter sends SVC's existing player-state packets
+The native-list adapter sends SVC's existing player-state packets
 to members of the matching group. Human Discord participants appear as
 `[Discord] Name` with a default Minecraft head in the normal SVC group list.
 They are client-only voice-chat entries, not Minecraft players: no entities,
@@ -139,7 +140,10 @@ are removed when users leave or a Minecraft recipient changes group. Only the
 recipient's own group roster is sent, and synthetic IDs cannot overwrite online
 Minecraft player IDs.
 
-This adapter targets the SVC 2.6.27 protocol and has passed a live client test. Audio
-currently remains mixed by group, so individual native volume sliders/talking
-outlines are **not yet wired to the virtual entries**. Those need separate
-per-user audio routing. Text presence remains an optional fallback.
+This adapter targets the SVC 2.6.27 protocol and has passed a live client test.
+The earlier Beta 1 mixes inbound audio by group. Version 0.1.0 instead routes
+each human Discord speaker through a separate audio
+stream with the same UUID as their native entry, enabling native speaking rings
+and per-person volume controls. Silent PCM is not continuously forwarded, and
+streams are released when participants or recipient groups leave. This audio
+routing has passed live client testing. Text presence remains an optional fallback.
