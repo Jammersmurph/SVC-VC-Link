@@ -1,5 +1,7 @@
 # Discord configuration
 
+For a beginner walkthrough, start with the [step-by-step setup guide](SETUP.md).
+
 The NeoForge mod creates `config/svcdvclink-discord.json` on first startup.
 
 ```json
@@ -74,7 +76,7 @@ pool changes take effect without a Minecraft restart.
 4. Grant the channel-management bot **Manage Channels**, **Manage Permissions**, and **View Channels**. Bot identities also need voice **Connect/Speak** and **Change Nickname**. Approve a fresh `/svcdvc bot invite <slot>` link if an existing bot lacks the nickname permission.
 5. Configure the category permissions for the Discord members who should be able to join generated channels. The mod inherits human visibility/connect permissions from this category and adds explicit access for its bot identities.
 6. Copy the server ID and category ID with Discord Developer Mode enabled into the JSON configuration.
-6. Set `enabled = true` in `svcdvclink-server.toml` under the world's `serverconfig` folder.
+7. Run `/svcdvc config enabled true` to save the enabled setting and start the bridge.
 
 ## Current experimental functionality
 

@@ -2,6 +2,9 @@
 
 The first stable release, including the live-tested native-speaking update.
 
+**Getting started:** [Step-by-step setup guide](https://github.com/Jammersmurph/SVC-DVC-Link/blob/dev/docs/SETUP.md)
+— bot creation, permissions, configuration, and expanding your bot pool.
+
 ## Features
 
 - Two-way Minecraft ↔ Discord voice, excluding bot audio from inbound playback
@@ -27,7 +30,7 @@ roster and retention adapters target the tested version, not arbitrary SVC versi
 
 1. Stop the Minecraft server.
 2. Replace older SVC-DVC-Link JARs in `mods/` with the release JAR. Preserve configuration.
-3. Restart and follow [Discord configuration](DISCORD-CONFIG.md) for new installations.
+3. Restart and follow the [setup guide](https://github.com/Jammersmurph/SVC-DVC-Link/blob/dev/docs/SETUP.md) for new installations.
 4. Ensure each bot has Server Members Intent enabled and the required channel,
    voice, and Change Nickname permissions.
 

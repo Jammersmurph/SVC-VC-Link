@@ -6,6 +6,9 @@ Minecraft-first bridge between **Simple Voice Chat** and Discord for Minecraft 1
 Server-side installation only: Simple Voice Chat plus this mod. No separate
 service or companion client mod is required.
 
+**New here?** Follow the [step-by-step setup guide](docs/SETUP.md) to create your
+Discord bots, connect the server, and expand your bot pool.
+
 ## Current release
 
 Version 0.1.0 provides:
