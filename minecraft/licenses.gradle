@@ -1,0 +1,78 @@
+// Keep library terms separate from the license on the bridge itself.
+configurations {
+    troveSource { transitive = false }
+}
+dependencies {
+    troveSource 'net.sf.trove4j:core:3.1.0:sources@jar'
+}
+
+def linuxVoice = System.getProperty('os.name') == 'Linux' && System.getProperty('os.arch') == 'amd64'
+def voiceNotices = layout.buildDirectory.file('generated/notices/fluxvoice.txt')
+def collectVoiceNotices = tasks.register('collectVoiceNotices') {
+    onlyIf { linuxVoice }
+    inputs.files(fileTree('fluxvoice'))
+    outputs.file(voiceNotices)
+    doLast {
+        def go = { List args ->
+            providers.exec {
+                workingDir 'fluxvoice'
+                commandLine(['go'] + args)
+            }.standardOutput.asText.get().trim()
+        }
+        def modules = go(['list', '-deps', '-f',
+                '{{if .Module}}{{if not .Module.Main}}{{.Module.Path}} {{.Module.Version}} {{.Module.Dir}}{{end}}{{end}}', '.'])
+                .readLines().findAll { it }.unique().sort()
+        def output = voiceNotices.get().asFile
+        output.parentFile.mkdirs()
+        output.withWriter('UTF-8') { writer ->
+            writer.println("Go runtime (${go(['env','GOVERSION'])})")
+            writer.println(new File(go(['env','GOROOT']), 'LICENSE').getText('UTF-8'))
+            modules.each { line ->
+                def (name, version, directory) = line.split(' ', 3)
+                def files = fileTree(directory) {
+                    include 'LICENSE', 'LICENSE.txt', 'LICENSE.md', 'LICENSES/**', 'NOTICE', 'NOTICE.txt', 'PATENTS', 'COPYING'
+                }.files.sort { it.path }
+                if (!files.any { it.name.startsWith('LICENSE') || it.name == 'COPYING' })
+                    throw new GradleException("Review missing license for ${name} ${version}")
+                files.each { entry ->
+                    writer.println("\n===== ${name} ${version} / ${entry.name} =====")
+                    writer.println(entry.getText('UTF-8'))
+                }
+            }
+        }
+    }
+}
+
+def texts = ['LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.md']
+tasks.named('processResources') {
+    from('..') { include texts; into 'META-INF' }
+    from('../licenses') { into 'META-INF/licenses' }
+    from(configurations.troveSource) {
+        into 'META-INF/licenses/trove'
+        rename { 'core-3.1.0-sources.zip' }
+    }
+    if (linuxVoice) {
+        dependsOn collectVoiceNotices
+        from(voiceNotices) { into 'META-INF/licenses' }
+    }
+}
+
+def verifyLicenses = tasks.register('verifyLicenses') {
+    dependsOn tasks.named('jar')
+    doLast {
+        def jar = tasks.named('jar').get().archiveFile.get().asFile
+        new java.util.zip.ZipFile(jar).withCloseable { zip ->
+            def verify = { String path, File original ->
+                def entry = zip.getEntry("META-INF/${path}")
+                if (!entry || !Arrays.equals(zip.getInputStream(entry).bytes, original.bytes))
+                    throw new GradleException("Missing or changed distribution file: ${path}")
+            }
+            texts.each { verify(it, file("../${it}")) }
+            fileTree('../licenses').each { verify("licenses/${it.name}", it) }
+            verify('licenses/trove/core-3.1.0-sources.zip', configurations.troveSource.singleFile)
+            if (zip.getEntry('linux-x86-64/libfluxvoice.so'))
+                verify('licenses/fluxvoice.txt', voiceNotices.get().asFile)
+        }
+    }
+}
+tasks.named('check') { dependsOn verifyLicenses }
