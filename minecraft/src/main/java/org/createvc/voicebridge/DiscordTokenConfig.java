@@ -6,12 +6,7 @@ import com.google.gson.JsonParseException;
 import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.IOException;
-import java.io.Reader;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
-import java.nio.file.StandardCopyOption;
-import java.nio.file.attribute.PosixFilePermission;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -25,16 +20,20 @@ import java.util.Set;
  * Loading is intentionally independent of NeoForge SERVER configs, which may be synced.
  */
 public final class DiscordTokenConfig {
-    public static final String FILE_NAME = "svcdvclink-discord.json";
+    public static final String FILE_NAME = BridgeConfig.FILE;
     private static final Gson GSON = new GsonBuilder().setPrettyPrinting().create();
 
     private DiscordTokenConfig() {}
 
     public static final class Data {
+        public boolean enabled;
+        public int maxIdentities = 30;
         public String guildId = "";
         /** Discord category snowflake under which SVC group voice channels are created. */
         public String categoryId = "";
         public List<String> botTokens = new ArrayList<>();
+        /** Staff roles allowed into password-protected groups; administrators already bypass channel restrictions. */
+        public List<String> privateGroupRoleIds = new ArrayList<>();
         /** SVC group UUID -> Discord voice channel snowflake, persisted for cleanup/recovery. */
         public Map<String, String> channelMappings = new HashMap<>();
     }
@@ -45,20 +44,7 @@ public final class DiscordTokenConfig {
 
     /** Create an editable template if absent; never overwrite existing credentials. */
     public static void ensureTemplate() throws IOException {
-        ensureTemplate(path());
-    }
-
-    private static void ensureTemplate(Path path) throws IOException {
-        Files.createDirectories(path.getParent());
-        if (Files.notExists(path)) {
-            try {
-                Files.writeString(path, GSON.toJson(new Data()) + System.lineSeparator(),
-                        StandardCharsets.UTF_8, java.nio.file.StandardOpenOption.CREATE_NEW);
-            } catch (java.nio.file.FileAlreadyExistsException ignored) {
-                // Another startup path created the template.
-            }
-        }
-        restrictPermissions(path);
+        BridgeConfig.read(path());
     }
 
     public static Data load() throws IOException {
@@ -66,14 +52,17 @@ public final class DiscordTokenConfig {
     }
 
     static Data load(Path path) throws IOException {
-        ensureTemplate(path);
+        return decode(BridgeConfig.read(path).getAsJsonObject("discord"));
+    }
+
+    static Data decode(com.google.gson.JsonObject section) throws IOException {
         Data data;
-        try (Reader reader = Files.newBufferedReader(path, StandardCharsets.UTF_8)) {
-            data = GSON.fromJson(reader, Data.class);
+        try {
+            data = GSON.fromJson(section, Data.class);
         } catch (JsonParseException exception) {
             throw new IOException("Invalid Discord token config JSON (contents hidden)", exception);
         }
-        if (data == null || data.botTokens == null || data.guildId == null || data.categoryId == null || data.channelMappings == null) {
+        if (data == null || data.maxIdentities < 1 || data.maxIdentities > 30 || data.botTokens == null || data.guildId == null || data.categoryId == null || data.channelMappings == null) {
             throw new IOException("Discord token config must contain guildId and botTokens");
         }
         if (!data.guildId.isBlank() && !data.guildId.matches("[0-9]{17,20}")) {
@@ -92,6 +81,7 @@ public final class DiscordTokenConfig {
             cleaned.add(token);
         }
         data.botTokens = List.copyOf(cleaned);
+        data.privateGroupRoleIds = validatePrivateRoles(data.privateGroupRoleIds, data.guildId);
         Map<String, String> validChannels = new HashMap<>();
         Set<String> uniqueChannelIds = new HashSet<>();
         for (Map.Entry<String, String> entry : data.channelMappings.entrySet()) {
@@ -172,31 +162,44 @@ public final class DiscordTokenConfig {
             throw new IOException("Cannot change the destination while owned channel mappings remain. Clean up groups in the old destination first.");
         }
         if (field.equals("guild")) {
-            if (!data.guildId.equals(id)) data.categoryId = "";
+            if (!data.guildId.equals(id)) {
+                data.categoryId = "";
+                data.privateGroupRoleIds = List.of();
+            }
             data.guildId = id;
         } else data.categoryId = id;
         save(target, data);
     }
 
-    private static void save(Path target, Data data) throws IOException {
-        Path temporary = Files.createTempFile(target.getParent(), "svcdvclink-", ".tmp");
-        try {
-            Files.writeString(temporary, GSON.toJson(data) + System.lineSeparator(), StandardCharsets.UTF_8);
-            restrictPermissions(temporary);
-            try { Files.move(temporary, target, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING); }
-            catch (java.nio.file.AtomicMoveNotSupportedException exception) {
-                Files.move(temporary, target, StandardCopyOption.REPLACE_EXISTING);
+    private static List<String> validatePrivateRoles(List<String> roles, String guildId) throws IOException {
+        if (roles == null || roles.size() > 30) throw new IOException("Use at most 30 private-group role IDs.");
+        Set<String> unique = new java.util.LinkedHashSet<>();
+        for (String id : roles) {
+            if (id == null || !id.matches("[0-9]{17,20}") || id.equals(guildId) || !unique.add(id)) {
+                throw new IOException("Private-group roles must be unique role IDs, not @everyone.");
             }
-            restrictPermissions(target);
-        } finally { Files.deleteIfExists(temporary); }
+        }
+        return List.copyOf(unique);
     }
 
-    private static void restrictPermissions(Path path) {
-        try {
-            Files.setPosixFilePermissions(path, Set.of(
-                    PosixFilePermission.OWNER_READ, PosixFilePermission.OWNER_WRITE));
-        } catch (UnsupportedOperationException | IOException ignored) {
-            // Windows and some filesystems do not support POSIX file permissions.
+    public static synchronized void editPrivateRole(String operation, String roleId) throws IOException {
+        editPrivateRole(path(), operation, roleId);
+    }
+
+    static synchronized void editPrivateRole(Path target, String operation, String roleId) throws IOException {
+        Data data = load(target);
+        List<String> roles = new ArrayList<>(data.privateGroupRoleIds);
+        switch (operation) {
+            case "add" -> { if (!roles.contains(roleId)) roles.add(roleId); }
+            case "remove" -> roles.remove(roleId);
+            case "clear" -> roles.clear();
+            default -> throw new IOException("Unknown private-role operation.");
         }
+        data.privateGroupRoleIds = validatePrivateRoles(roles, data.guildId);
+        save(target, data);
+    }
+
+    private static void save(Path target, Data data) throws IOException {
+        BridgeConfig.update(target, "discord", data);
     }
 }

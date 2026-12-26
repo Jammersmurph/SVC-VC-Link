@@ -91,12 +91,12 @@ public final class VoicechatIntegration implements VoicechatPlugin {
     private static void notifyMembershipChanged() {
         try { membershipChangeListener.run(); }
         catch (RuntimeException exception) {
-            System.err.println("[SVC-DVC-Link] Membership-change callback failed.");
+            System.err.println("[SVC-VC Link] Membership-change callback failed.");
         }
     }
 
     @Override
-    public String getPluginId() { return SvcDvcLink.MOD_ID; }
+    public String getPluginId() { return SvcVcLink.MOD_ID; }
 
     @Override
     public void registerEvents(EventRegistration registration) {
@@ -104,13 +104,13 @@ public final class VoicechatIntegration implements VoicechatPlugin {
             activeApi = event.getVoicechat();
             try { serverApiListener.accept(event.getVoicechat()); }
             catch (RuntimeException exception) {
-                System.err.println("[SVC-DVC-Link] Unable to initialize the Discord audio bridge.");
+                System.err.println("[SVC-VC Link] Unable to initialize the Discord audio bridge.");
             }
         });
         registration.registerEvent(MicrophonePacketEvent.class, event -> {
             try { microphonePacketListener.accept(event); }
             catch (RuntimeException exception) {
-                System.err.println("[SVC-DVC-Link] Microphone forwarding callback failed.");
+                System.err.println("[SVC-VC Link] Microphone forwarding callback failed.");
             }
         });
         // Creating a group automatically joins its creator but does NOT emit JoinGroupEvent.
@@ -173,11 +173,13 @@ public final class VoicechatIntegration implements VoicechatPlugin {
             var connection = api.getConnectionOf(playerId);
             Group group = connection == null ? null : connection.getGroup();
             UUID oldGroup = group == null ? PLAYER_GROUPS.remove(playerId) : PLAYER_GROUPS.put(playerId, group.getId());
-            if (group != null) GROUPS.put(group.getId(), describe(group));
+            GroupInfo description = group == null ? null : describe(group);
+            GroupInfo previous = group == null ? null : GROUPS.put(group.getId(), description);
             if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals)
                     && !groupRetention.test(oldGroup)) GROUPS.remove(oldGroup);
             UUID currentGroup = group == null ? null : group.getId();
-            if (!java.util.Objects.equals(oldGroup, currentGroup)) notifyMembershipChanged();
+            if (!java.util.Objects.equals(oldGroup, currentGroup)
+                    || !java.util.Objects.equals(previous, description)) notifyMembershipChanged();
         });
     }
 

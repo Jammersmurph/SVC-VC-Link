@@ -1,4 +1,6 @@
-# SVC-DVC-Link — setup guide
+# SVC-VC Link — Discord setup
+
+For development builds. See [Fluxer setup](FLUXER.md), [unified configuration](CONFIG.md), or [stable 0.1.0 instructions](https://github.com/Jammersmurph/SVC-VC-Link/blob/67b1639/docs/SETUP.md).
 
 Connect your Minecraft Simple Voice Chat groups to Discord voice channels.
 Speak in either game or Discord, see Discord participants in the normal SVC
@@ -11,16 +13,16 @@ linking, companion client mod, separate service, or bot code to write.
 
 - A Minecraft **1.21.1** server running **NeoForge 21.1.x** and Java **21**.
 - Simple Voice Chat installed and working, including its UDP port configuration.
-  This release was tested with **SVC 2.6.27** and NeoForge **21.1.250** on Linux x86-64.
+  The Discord bridge was tested with **SVC 2.6.27** and NeoForge **21.1.250** on Linux x86-64.
 - Permission to manage your Discord server and invite bots.
 - Access to your Minecraft server's files and operator commands.
 
 ## 1. Install the mod
 
 1. Stop your Minecraft server and back up its configuration.
-2. Put the SVC-DVC-Link JAR in the server's `mods/` folder alongside Simple Voice Chat.
-   Remove any older SVC-DVC-Link JAR first.
-3. Start the server. The mod creates `config/svcdvclink-discord.json`.
+2. Put the SVC-VC Link JAR in the server's `mods/` folder alongside Simple Voice Chat.
+   Remove any older SVC-VC Link JAR first.
+3. Start the server. The mod creates `config/svcvclink.json`.
 
 Do not distribute that JSON file with a modpack: it will contain private bot tokens.
 
@@ -59,11 +61,11 @@ Use the **category ID**, not the ID of a voice channel inside it.
 Keep the bridge disabled during initial setup:
 
 ```text
-/svcdvc config enabled false
+/svcvc config enabled false
 ```
 
-Open `config/svcdvclink-discord.json` privately on the Minecraft server. For a
-**new installation**, fill in the generated file like this:
+Open `config/svcvclink.json` privately on the Minecraft server. For a
+**new installation**, edit only the `discord` object in the generated file like this:
 
 ```json
 {
@@ -88,7 +90,7 @@ other server panels may record console commands in logs or history.
 
 ## 5. Invite the bot
 
-1. Run `/svcdvc bot invite 1` as a Minecraft operator.
+1. Run `/svcvc bot invite 1` as a Minecraft operator.
 2. Open the generated invite link, select your Discord server, and authorize it.
 3. Approve the requested permissions:
    - **View Channels**
@@ -107,10 +109,10 @@ player's name; it does not change the bot's account username or avatar.
 For one bot, run:
 
 ```text
-/svcdvc config maxBots 1
-/svcdvc config enabled true
-/svcdvc bot list
-/svcdvc status
+/svcvc config maxBots 1
+/svcvc config enabled true
+/svcvc bot list
+/svcvc status
 ```
 
 Wait for the bot to become ready, then:
@@ -122,7 +124,7 @@ Wait for the bot to become ready, then:
 5. Open SVC's group list: Discord users appear as **`[Discord] Name`**, with native
    speaking rings and individual volume controls.
 
-After file edits or Developer Portal changes, use `/svcdvc reload`. You do not
+After file edits or Developer Portal changes, use `/svcvc reload`. You do not
 need a Minecraft restart for bot configuration changes. Replacing the mod JAR
 does require a restart.
 
@@ -141,11 +143,11 @@ Human Discord participants do not each need a bot.
 
 To add capacity:
 
-**Command shortcut:** repeat bot creation, then run `svcdvc bot add <token>` in
+**Command shortcut:** repeat bot creation, then run `svcvc bot add <token>` in
 the **Minecraft server console only**. It validates and saves the token, prints
 the new slot's invite, and reloads gateways. Approve the invite, or retrieve it
-in-game with `/svcdvc bot invite <slot>`. Repeat for each additional bot, increase
-`/svcdvc config maxBots <count>` as needed, then `/svcdvc reload` after inviting.
+in-game with `/svcvc bot invite <slot>`. Repeat for each additional bot, increase
+`/svcvc config maxBots <count>` as needed, then `/svcvc reload` after inviting.
 Never enter tokens in player chat. Console/panel history may retain them;
 the private-file method below is safer.
 
@@ -154,9 +156,9 @@ the private-file method below is safer.
 2. Enable **Server Members Intent on every new bot**.
 3. Append each distinct token to `botTokens`, separated by commas. Preserve the
    existing IDs and `channelMappings`.
-4. Invite each bot with `/svcdvc bot invite 2`, `/svcdvc bot invite 3`, etc.
-5. Set the active capacity to match your pool, for example `/svcdvc config maxBots 8`.
-6. Run `/svcdvc reload`, then check `/svcdvc bot list`.
+4. Invite each bot with `/svcvc bot invite 2`, `/svcvc bot invite 3`, etc.
+5. Set the active capacity to match your pool, for example `/svcvc config maxBots 8`.
+6. Run `/svcvc reload`, then check `/svcvc bot list`.
 
 The active pool is limited by both your token count and `maxBots`. Players beyond
 that capacity wait for a free identity. Every bot in the active pool must be ready
@@ -167,43 +169,65 @@ before auto-sync proceeds. More bots are optional; start small and expand as nee
 Prefer the native group list without action-bar text? Run:
 
 ```text
-/svcdvc config presenceActionBar false
+/svcvc config presenceActionBar false
 ```
 
 Other independent display toggles:
 
 ```text
-/svcdvc config presenceMessages false
-/svcdvc config presenceGroupList true
+/svcvc config presenceMessages false
+/svcvc config presenceGroupList true
 ```
 
 These control join/leave chat notices and native Discord roster entries respectively.
-They do not disable the audio bridge. Players can also use `/svcdvc participants`
+They do not disable the audio bridge. Players can also use `/svcvc participants`
 to list the humans in their own group's Discord call.
 
 ## Troubleshooting
 
 | Problem | What to check |
 | --- | --- |
-| Auto-sync stopped after adding bots | Check **every active bot** has Server Members Intent enabled. `4014 DISALLOWED_INTENTS` means an intent is not permitted. Run `/svcdvc reload` after fixing it. |
-| Bot does not become ready | Check its token, invite, and intent settings. Use `/svcdvc bot list`; never share tokens when asking for help. |
+| Auto-sync stopped after adding bots | Check **every active bot** has Server Members Intent enabled. `4014 DISALLOWED_INTENTS` means an intent is not permitted. Run `/svcvc reload` after fixing it. |
+| Bot does not become ready | Check its token, invite, and intent settings. Use `/svcvc bot list`; never share tokens when asking for help. |
 | No Discord channel appears | Check bridge enabled state, guild/category IDs, bot readiness, category permissions, and that a player has joined an SVC group. |
 | Some Minecraft players are not bridged | Add bot accounts or increase `maxBots`, up to 30. |
 | Bot joins but does not use the player's name | Grant **Change Nickname**. |
 | Discord humans cannot see or join the channel | Check the parent category's role permissions. |
-| Voice does not work | First verify normal SVC works, then check Discord Connect/Speak permissions and `/svcdvc status`. |
+| Voice does not work | First verify normal SVC works, then check Discord Connect/Speak permissions and `/svcvc status`. |
 
-`/svcdvc sync` is a repair command, not a normal requirement. If manual sync works
+`/svcvc sync` is a repair command, not a normal requirement. If manual sync works
 but automatic sync does not, check bot readiness first.
 
 ## Good to know
 
+### Private groups (development feature, after 0.1.0)
+
+Password-protected Minecraft groups create private Discord channels. No password
+is copied to Discord: administrators and your configured staff roles can join.
+Unprotected groups continue to use the parent category's permissions.
+
+Copy a staff role's ID using Discord Developer Mode, then run:
+
+```text
+/svcvc config privateRoles add 123456789012345678
+/svcvc config privateRoles list
+```
+
+Use `privateRoles remove <roleId>` to remove a role, or `privateRoles clear` to
+allow only administrators and bridge bots. Changes request a sync without a restart.
+Manage permissions through this list and the parent category: manual overrides
+on generated channels are replaced during synchronization. See the configuration
+reference below for details. This feature is not part of the published 0.1.0 JAR yet.
+
+### Other notes
+
 - Default Minecraft heads are used for Discord entries; custom avatars are not implemented.
 - Groups stay open while human Discord participants remain. Bots alone do not keep them open.
 - Retention is session-only: non-persistent SVC groups are not recreated after a server restart.
-- SVC group passwords are not copied to Discord. Control Discord access through category permissions.
+- SVC group passwords are not copied to Discord. Public groups use category permissions;
+  private groups use the configured staff-role list in builds supporting the feature.
 - Administrative commands require operator permission level 3. In the server console,
   omit the leading `/`.
 
 For advanced settings, see the
-[configuration reference](https://github.com/Jammersmurph/SVC-DVC-Link/blob/dev/docs/DISCORD-CONFIG.md).
+[configuration reference](https://github.com/Jammersmurph/SVC-VC-Link/blob/dev/docs/DISCORD-CONFIG.md).

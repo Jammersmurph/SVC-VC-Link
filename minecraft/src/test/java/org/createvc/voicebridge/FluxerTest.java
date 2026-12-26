@@ -1,0 +1,112 @@
+package org.createvc.voicebridge;
+
+import com.google.gson.*;
+import java.net.http.WebSocket;
+import java.lang.reflect.Proxy;
+import java.nio.file.Path;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import static org.junit.jupiter.api.Assertions.*;
+
+class FluxerTest {
+    @Test void discoveryAndCustomPaths() {
+        var manifest = JsonParser.parseString("""
+            {"endpoints":{"api":"https://internal/api","api_public":"https://site.test:8443/proxy/api/",
+            "gateway":"wss://site.test/socket"},"features":{"voice_enabled":true}}
+            """).getAsJsonObject();
+        var endpoints = FluxerConfig.Endpoints.discover(manifest);
+        assertEquals("https://site.test:8443/proxy/api/v1", endpoints.api());
+        assertEquals("wss://site.test/socket?v=1&encoding=json", endpoints.gateway().toString());
+        manifest.getAsJsonObject("features").addProperty("voice_enabled",false);
+        assertThrows(IllegalArgumentException.class, () -> FluxerConfig.Endpoints.discover(manifest));
+        assertThrows(IllegalArgumentException.class, () -> FluxerConfig.Endpoints.explicit("https://site.test/api","ws://site.test"));
+    }
+
+    @Test void mappingsCannotFollowEndpointChanges(@TempDir Path dir) throws Exception {
+        Path file = dir.resolve("config.json");
+        var cfg = FluxerConfig.load(file);
+        assertFalse(cfg.enabled);
+        cfg.enabled = true;
+        cfg.guildId = "1";
+        cfg.categoryId = "2";
+        cfg.botTokens = List.of("fixture");
+        cfg.apiUrl = "https://host.test/api/v1";
+        cfg.gatewayUrl = "wss://host.test/socket";
+        cfg.save(file);
+        cfg = FluxerConfig.load(file);
+        cfg.channelMappings.put(UUID.randomUUID(),"3");
+        cfg.save(file);
+        assertEquals(cfg.channelMappings, FluxerConfig.load(file).channelMappings);
+        cfg.apiUrl = "https://other.test/api";
+        cfg.save(file);
+        assertThrows(java.io.IOException.class, () -> FluxerConfig.load(file));
+    }
+
+    @Test void protectedChannelExcludesParentGrants() {
+        var cfg = new FluxerConfig();
+        cfg.guildId = "1";
+        cfg.privateGroupRoleIds = List.of("4");
+        var category = JsonParser.parseString("""
+            {"guild_id":"1","type":4,"permission_overwrites":[{"id":"2","type":0,"allow":"1024","deny":"0"}]}
+            """).getAsJsonObject();
+        var group = new VoicechatIntegration.GroupInfo(UUID.randomUUID(),"Private",true,false,false,"NORMAL");
+        var rules = FluxerBridge.channelBody(cfg,group,category,Set.of("3")).getAsJsonArray("permission_overwrites");
+        Map<String, JsonObject> ids = new HashMap<>();
+        rules.forEach(r -> ids.put(r.getAsJsonObject().get("id").getAsString(),r.getAsJsonObject()));
+        assertEquals(Set.of("1","3","4"),ids.keySet());
+        assertEquals(1049600,ids.get("1").get("deny").getAsLong());
+        assertEquals(1,ids.get("3").get("type").getAsInt());
+        assertEquals(0,ids.get("4").get("type").getAsInt());
+    }
+
+    @Test void gatewayMatchesGrantsAndClosesStaleJoin() throws Exception {
+        var sent = new ArrayList<JsonObject>();
+        var ws = (WebSocket) Proxy.newProxyInstance(getClass().getClassLoader(),new Class[]{WebSocket.class},
+                (proxy,method,args) -> {
+                    if (!method.getName().equals("sendText")) return null;
+                    sent.add(JsonParser.parseString(args[0].toString()).getAsJsonObject());
+                    return CompletableFuture.completedFuture(proxy);
+                });
+        var joining = new CompletableFuture<String>();
+        var release = new CompletableFuture<Long>();
+        var closed = new CompletableFuture<Long>();
+        var media = new FluxerGateway.Voice() {
+            public long FluxJoin(String url,String token,String key,int receive) {
+                joining.complete(url + ":" + token + ":" + receive);
+                return release.join();
+            }
+            public void FluxSend(long h,byte[] b,int n) {}
+            public int FluxRead(long h,byte[] b,int n) { return 0; }
+            public void FluxClose(long h) { closed.complete(h); }
+        };
+        try (var timer = Executors.newSingleThreadScheduledExecutor();
+             var gateway = new FluxerGateway("fixture","1",media,timer,m -> {})) {
+            gateway.onOpen(ws);
+            gateway.onText(ws,"{\"op\":10,\"d\":",false);
+            gateway.onText(ws,"{\"heartbeat_interval\":30000}}",true);
+            assertEquals(2,sent.getFirst().get("op").getAsInt());
+            gateway.onText(ws,"{\"op\":0,\"t\":\"READY\",\"d\":{\"user\":{\"id\":\"2\"}}}",true);
+            gateway.assign("3",true);
+            assertEquals(4,sent.getLast().get("op").getAsInt());
+            String grant = """
+                {"op":0,"t":"VOICE_SERVER_UPDATE","d":{"guild_id":"1","channel_id":"3",
+                "endpoint":"wss://voice.test","token":"grant","connection_id":"abc"}}
+                """;
+            gateway.onText(ws,grant.replace("\"3\"","\"4\""),true);
+            gateway.onText(ws,grant,true);
+            assertEquals("wss://voice.test:grant:1",joining.get(3,TimeUnit.SECONDS));
+            gateway.assign(null,false);
+            release.complete(42L);
+            assertEquals(42L,closed.get(3,TimeUnit.SECONDS));
+            assertEquals(0,gateway.handle);
+        }
+    }
+
+    @Test void nativeBinding() throws Exception {
+        org.junit.jupiter.api.Assumptions.assumeTrue("Linux".equals(System.getProperty("os.name"))
+                && "amd64".equals(System.getProperty("os.arch")));
+        assertEquals(-1,FluxerGateway.Voice.load().FluxRead(0,new byte[8],8));
+    }
+}

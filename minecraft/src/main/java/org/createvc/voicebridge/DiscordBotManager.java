@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit;
 public final class DiscordBotManager implements AutoCloseable {
     public record AudioMetrics(long received, long sent, long dropped, int queued) {}
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "svc-dvc-discord-startup");
+        Thread thread = new Thread(r, "svc-vc-discord-startup");
         thread.setDaemon(true);
         return thread;
     });
@@ -53,7 +53,7 @@ public final class DiscordBotManager implements AutoCloseable {
             // Fail before gateway login if the packaged JNI library cannot load.
             NativeDaveFactory.ensureAvailable();
             OpusRuntime.ensureDecoderAvailable();
-            System.out.println("[SVC-DVC-Link] Discord receive Opus decoder verified.");
+            System.out.println("[SVC-VC Link] Discord receive Opus decoder verified.");
             int started = 0;
             for (int slot = 0; slot < selected.size(); slot++) {
                 int identitySlot = slot;
@@ -87,7 +87,7 @@ public final class DiscordBotManager implements AutoCloseable {
                 } catch (Exception exception) {
                     // Never include exception messages here; third-party messages may include secrets.
                     synchronized (clients) { clients.add(null); }
-                    System.err.println("[SVC-DVC-Link] Discord bot gateway initialization failed for token slot " + (slot + 1)
+                    System.err.println("[SVC-VC Link] Discord bot gateway initialization failed for token slot " + (slot + 1)
                             + " (" + exception.getClass().getSimpleName() + ")");
                 }
             }
@@ -198,12 +198,12 @@ public final class DiscordBotManager implements AutoCloseable {
             try {
                 guild.getSelfMember().getManager().setNickname(update.nickname()).queue(ignored -> {}, failure -> {
                     lease.failed(update);
-                    System.err.println("[SVC-DVC-Link] Nickname update failed for bot slot " + (slot + 1)
+                    System.err.println("[SVC-VC Link] Nickname update failed for bot slot " + (slot + 1)
                             + "; check Change Nickname permission.");
                 });
             } catch (RuntimeException exception) {
                 lease.failed(update);
-                System.err.println("[SVC-DVC-Link] Unable to request nickname update for bot slot " + (slot + 1)
+                System.err.println("[SVC-VC Link] Unable to request nickname update for bot slot " + (slot + 1)
                         + "; check Change Nickname permission.");
             }
         });

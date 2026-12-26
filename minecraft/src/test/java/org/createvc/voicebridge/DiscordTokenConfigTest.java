@@ -94,4 +94,48 @@ class DiscordTokenConfigTest {
         assertThrows(IOException.class, () -> DiscordTokenConfig.setDestination(path, "category", "987654321098765432"));
         assertEquals(before, Files.readString(path));
     }
+
+    @Test void privateRolesAreBackwardsCompatibleAndEditsPreserveSecretsAndOwnership() throws Exception {
+        Path path = directory.resolve("discord.json");
+        Files.writeString(path, """
+                {"guildId":"123456789012345678","categoryId":"987654321098765432",
+                 "botTokens":["keep-secret"],
+                 "channelMappings":{"00000000-0000-0000-0000-000000000001":"111111111111111111"}}
+                """);
+        assertTrue(DiscordTokenConfig.load(path).privateGroupRoleIds.isEmpty());
+        String role = "222222222222222222", other = "333333333333333333";
+        DiscordTokenConfig.editPrivateRole(path, "add", role);
+        DiscordTokenConfig.editPrivateRole(path, "add", role);
+        DiscordTokenConfig.editPrivateRole(path, "add", other);
+        assertEquals(List.of(role, other), DiscordTokenConfig.load(path).privateGroupRoleIds);
+        DiscordTokenConfig.editPrivateRole(path, "remove", role);
+        assertEquals(List.of(other), DiscordTokenConfig.load(path).privateGroupRoleIds);
+        DiscordTokenConfig.addBotToken(path, "second-secret");
+        assertEquals(List.of(other), DiscordTokenConfig.load(path).privateGroupRoleIds);
+        var data = DiscordTokenConfig.load(path);
+        assertEquals(List.of("keep-secret", "second-secret"), data.botTokens);
+        assertEquals("987654321098765432", data.categoryId);
+        assertEquals(1, data.channelMappings.size());
+        String before = Files.readString(path);
+        assertThrows(IOException.class, () -> DiscordTokenConfig.editPrivateRole(path, "add", "invalid"));
+        assertThrows(IOException.class, () -> DiscordTokenConfig.editPrivateRole(path, "add", data.guildId));
+        assertEquals(before, Files.readString(path));
+        DiscordTokenConfig.editPrivateRole(path, "clear", null);
+        assertTrue(DiscordTokenConfig.load(path).privateGroupRoleIds.isEmpty());
+        assertEquals(data.channelMappings, DiscordTokenConfig.load(path).channelMappings);
+    }
+
+    @Test void rejectsMalformedPrivateRoleListsAndClearsRolesWhenChangingGuild() throws Exception {
+        Path path = directory.resolve("discord.json");
+        for (String roles : List.of("null", "[null]", "[\"bad\"]",
+                "[\"222222222222222222\",\"222222222222222222\"]", "[\"123456789012345678\"]")) {
+            String original = "{\"guildId\":\"123456789012345678\",\"privateGroupRoleIds\":" + roles + "}";
+            Files.writeString(path, original);
+            assertThrows(IOException.class, () -> DiscordTokenConfig.load(path));
+            assertEquals(original, Files.readString(path));
+        }
+        Files.writeString(path, "{\"guildId\":\"123456789012345678\",\"privateGroupRoleIds\":[\"222222222222222222\"]}");
+        DiscordTokenConfig.setDestination(path, "guild", "987654321098765432");
+        assertTrue(DiscordTokenConfig.load(path).privateGroupRoleIds.isEmpty());
+    }
 }

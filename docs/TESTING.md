@@ -1,35 +1,21 @@
-# First live integration test
+# Testing SVC-VC Link
 
-The current build is a **control-plane prototype**, not a voice bridge.
+Clone `https://github.com/Jammersmurph/SVC-VC-Link.git`. Use Java 21 and Gradle 8.10.2. For the full Linux x86-64 build, install GCC and Go 1.26.8 or newer.
 
-## 1. Install and run the Discord-side service
-
-On a trusted machine with Node.js 22+:
-
-```bash
-git clone -b dev https://github.com/Jammersmurph/SVC-DVC-Link.git
-cd SVC-DVC-Link/discord
-npm install
-npm run check
-npm test
-npm run build
-export BRIDGE_TOKEN="$(openssl rand -hex 32)"
-npm start
+```sh
+cd minecraft
+gradle clean build --no-daemon
 ```
 
-Do not share or commit the token. Listener defaults to localhost on port 8765. The Minecraft mod does **not** yet connect to this listener.
+This runs Java tests, builds the mod and checks [packaged dependencies](PACKAGING.md). The optional `discord/` TypeScript harness has separate checks: run `npm install`, `npm run check`, `npm test` and `npm run build` there with Node.js 22+. It is not part of a server installation.
 
-## 2. Expected behavior
+## Dedicated-server test
 
-The bridge should log that its WebSocket control listener started. Unauthorized WebSocket upgrades are rejected. Authenticated clients must send `hello` followed by a complete `snapshot`; valid messages receive acknowledgements.
+1. Install the JAR from `minecraft/build/libs/` alongside Simple Voice Chat on a NeoForge 1.21.1 test server. Confirm both SVC adapter checks succeed. Check [migration](CONFIG.md) before changing any credentials.
+2. Test [Discord](SETUP.md) and [Fluxer](FLUXER.md) separately, then together. Test Fluxer once with discovery and once with explicit API and gateway URLs. Check `/svcvc status` and `/svcvc fluxer status` after reload.
+3. Join with a normal SVC client. Create a group and confirm the matching channel appears under the intended category. Verify a bot joins with your nickname. Join the channel with a separate human account.
+4. Speak in both directions. Check individual volume sliders, speaking rings, silence, and the absence of bot echoes. Whispers and speech in other groups must not reach this call.
+5. Repeat with a protected group. Check that a non-admin without a configured role cannot view or join, even with category access. Verify the assigned staff role can join.
+6. Leave Minecraft first. Check retention while a human stays in voice, then leave voice and verify channel cleanup and bot reuse. Repeat after a gateway reconnect.
 
-## 3. Remaining implementation
-
-- Implement the Minecraft Java WebSocket client and reconnection handling.
-- Resolve the installed Simple Voice Chat API and register group lifecycle listeners.
-- Implement Discord channel provisioning only after group privacy semantics are confirmed.
-- Validate Discord voice receive and SVC audio injection before enabling audio.
-
-## Security
-
-Keep the listener bound to `127.0.0.1` when both components run on one host. If remote, put the endpoint behind TLS and private access controls; do not expose the raw listener to the Internet.
+Report the build commit, platform, provider, and observed results. Remove tokens, voice grants and private server details from logs. A gateway READY event alone does not verify voice.

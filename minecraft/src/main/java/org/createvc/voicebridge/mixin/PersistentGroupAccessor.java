@@ -7,5 +7,5 @@ import org.spongepowered.asm.mixin.gen.Accessor;
 @Mixin(targets = "de.maxhenkel.voicechat.voice.server.Group", remap = false)
 public interface PersistentGroupAccessor {
     @Accessor("persistent")
-    void svcdvclink$setPersistent(boolean persistent);
+    void svcvclink$setPersistent(boolean persistent);
 }

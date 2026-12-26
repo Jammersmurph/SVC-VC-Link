@@ -5,7 +5,6 @@ import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
-import net.neoforged.fml.config.ModConfig;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -14,10 +13,10 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 
 import java.io.IOException;
 
-/** Minecraft-first Discord bridge. Discord is opt-in until voice support is ready. */
-@Mod(SvcDvcLink.MOD_ID)
-public final class SvcDvcLink {
-    public static final String MOD_ID = "svcdvclink";
+/** Server-only SVC bridge for Discord and Fluxer. */
+@Mod(SvcVcLink.MOD_ID)
+public final class SvcVcLink {
+    public static final String MOD_ID = "svcvclink";
     private DiscordBotManager bots;
     private GroupIdentityCoordinator identities;
     private final GroupChannelPlanner channelPlanner = new GroupChannelPlanner();
@@ -29,6 +28,9 @@ public final class SvcDvcLink {
     private volatile java.util.Map<java.util.UUID, String> mappedChannels = java.util.Map.of();
     private final java.util.concurrent.atomic.AtomicLong discordVoiceRevision = new java.util.concurrent.atomic.AtomicLong();
     private final DiscordPresenceTracker discordPresence = new DiscordPresenceTracker();
+    private volatile FluxerBridge fluxer;
+    private volatile de.maxhenkel.voicechat.api.VoicechatServerApi voiceApi;
+    private static final java.nio.file.Path CONFIG_PATH = DiscordTokenConfig.path();
     private final java.util.Set<java.util.UUID> presenceBarRecipients = new java.util.HashSet<>();
     private boolean presenceAvailable;
     private boolean presenceInitialized;
@@ -36,8 +38,7 @@ public final class SvcDvcLink {
     private final VirtualDiscordRoster virtualRoster = new VirtualDiscordRoster();
     private volatile SvcVirtualMembers virtualMemberPackets;
 
-    public SvcDvcLink(ModContainer container) {
-        container.registerConfig(ModConfig.Type.SERVER, BridgeConfig.SPEC);
+    public SvcVcLink(ModContainer container) {
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
         VoicechatIntegration.setMembershipChangeListener(this::scheduleAutomaticSync);
@@ -54,10 +55,20 @@ public final class SvcDvcLink {
     }
 
     private void registerCommands(RegisterCommandsEvent event) {
-        event.getDispatcher().register(Commands.literal("svcdvc")
+        var root = event.getDispatcher().register(Commands.literal("svcvc")
+                .then(Commands.literal("fluxer").requires(source -> source.hasPermission(3))
+                        .then(Commands.literal("status").executes(context -> {
+                            context.getSource().sendSuccess(() -> Component.literal(fluxer == null ? "Fluxer disabled" : fluxer.status()), false);
+                            return 1;
+                        }))
+                        .then(Commands.literal("reload").executes(context -> {
+                            if (!reloadFluxer()) { context.getSource().sendFailure(Component.literal("Check svcvclink.json")); return 0; }
+                            context.getSource().sendSuccess(() -> Component.literal("Fluxer configuration reloaded."), false);
+                            return 1;
+                        })))
                 .executes(context -> {
                     context.getSource().sendSuccess(() -> Component.literal(
-                            "SVC-DVC-Link: /svcdvc participants shows your group's Discord members. "
+                            "SVC-VC Link: /svcvc participants shows your group's external participants. "
                                     + "Operators: bot, config, status, groups, sync, reload."), false);
                     return Command.SINGLE_SUCCESS;
                 })
@@ -75,20 +86,20 @@ public final class SvcDvcLink {
                     }
                     var participants = discordPresence.participants(groupId);
                     var speaking = discordPresence.speakers(groupId, System.nanoTime());
-                    source.sendSuccess(() -> Component.literal("Discord participants in your group: " + participants.size()), false);
+                    source.sendSuccess(() -> Component.literal("Voice participants in your group: " + participants.size()), false);
                     participants.forEach(person -> source.sendSuccess(() -> Component.literal("- " + person.name()
                             + (speaking.contains(person) ? " (speaking)" : "")), false));
                     return 1;
                 }))
                 .then(BotCommands.create(this::reloadBots, () -> bots == null ? java.util.List.of() : bots.botUserIds())
                         .requires(source -> source.hasPermission(3)))
-                .then(ConfigCommands.create(this::reloadBots).requires(source -> source.hasPermission(3)))
+                .then(ConfigCommands.create(this::reloadBots, this::scheduleAutomaticSync).requires(source -> source.hasPermission(3)))
                 .then(Commands.literal("reload").requires(source -> source.hasPermission(3)).executes(context -> {
-                    boolean ok = reloadBots();
+                    boolean ok = reloadAll();
                     context.getSource().sendSuccess(
                             () -> Component.literal(ok
-                                    ? "SVC-DVC-Link configuration reloaded; Discord gateways restarting."
-                                    : "SVC-DVC-Link reload failed; check server logs."), false);
+                                    ? "SVC-VC Link configuration reloaded; voice gateways restarting."
+                                    : "SVC-VC Link reload failed; check server logs."), false);
                     return ok ? Command.SINGLE_SUCCESS : 0;
                 }))
                 .then(Commands.literal("groups").requires(source -> source.hasPermission(3)).executes(context -> {
@@ -118,7 +129,7 @@ public final class SvcDvcLink {
                         }
                         var identityState = identitySnapshot();
                         DiscordGroupSynchronizer.synchronize(guild, data, identityState,
-                                groupNames(),
+                                VoicechatIntegration.groupSnapshot(),
                                 bots.botUserIds(), result -> {
                                     logSyncResult("Manual", result);
                                     synchronizeBotVoiceAssignments();
@@ -141,7 +152,7 @@ public final class SvcDvcLink {
                     GroupChannelPlanner.Plan channels = channelPlanner.plan(VoicechatIntegration.snapshot());
                     var inbound = inboundAudio.metrics();
                     context.getSource().sendSuccess(
-                            () -> Component.literal("SVC-DVC-Link: " + count
+                            () -> Component.literal("SVC-VC Link: " + count
                                     + " gateway instances initialized, " + ready + " ready, "
                                     + inGuild + " seeing configured Discord guild, "
                                     + (bots == null ? 0 : bots.voiceConnectedClients()) + " connected to Discord voice; "
@@ -157,6 +168,7 @@ public final class SvcDvcLink {
                                     + " voice channels pending provisioning (no channels created yet)."), false);
                     return Command.SINGLE_SUCCESS;
                 })));
+        event.getDispatcher().register(Commands.literal("svcdvc").redirect(root).executes(root.getCommand()));
     }
 
     /** Cache-only roster polling once per second; all player messages stay on the server thread. */
@@ -164,7 +176,10 @@ public final class SvcDvcLink {
         var server = event.getServer();
         if (server.getTickCount() % 20 != 0) return;
         DiscordBotManager manager = bots;
-        if (!BridgeConfig.ENABLED.get() || manager == null) {
+        var flux = fluxer;
+        boolean discordEnabled = BridgeConfig.settings().enabled && manager != null;
+        String service = flux == null ? "Discord" : discordEnabled ? "Discord / Fluxer" : "Fluxer";
+        if (!discordEnabled && flux == null) {
             inboundAudio.updateParticipants(java.util.Map.of());
             discordPresence.clear();
             presenceAvailable = false;
@@ -175,17 +190,29 @@ public final class SvcDvcLink {
         }
         var membership = VoicechatIntegration.snapshot();
         try {
-            var current = manager.participantsForGroups(activeGuildId, mappedChannels);
-            presenceAvailable = current.isPresent();
-            if (current.isPresent()) {
-                inboundAudio.updateParticipants(current.get());
-                var changes = discordPresence.update(current.get());
-                if (presenceInitialized && BridgeConfig.PRESENCE_MESSAGES.get()) {
+            var current = discordEnabled ? manager.participantsForGroups(activeGuildId, mappedChannels)
+                    : java.util.Optional.of(java.util.Map.<java.util.UUID,java.util.List<DiscordPresenceTracker.Participant>>of());
+            presenceAvailable = current.isPresent() || flux != null;
+            if (presenceAvailable) {
+                var combined = new java.util.HashMap<>(current.orElse(java.util.Map.of()));
+                inboundAudio.updateParticipants(combined);
+                if (flux != null) {
+                    flux.participants().forEach((group, people) -> combined.merge(group, people,
+                            (left, right) -> java.util.stream.Stream.concat(left.stream(),right.stream()).toList()));
+                    var names = new java.util.HashMap<java.util.UUID,String>();
+                    membership.keySet().forEach(id -> {
+                        var player = server.getPlayerList().getPlayer(id);
+                        if (player != null) names.put(id,player.getGameProfile().getName());
+                    });
+                    flux.playerNames = java.util.Map.copyOf(names);
+                }
+                var changes = discordPresence.update(combined);
+                if (presenceInitialized && BridgeConfig.settings().messages) {
                     for (var change : changes) {
                         if (!change.joined().isEmpty()) sendPresenceNotice(server, membership, change.groupId(),
-                                "Discord: " + DiscordPresenceTracker.names(change.joined(), 4) + " joined your group's call.");
+                                service + ": " + DiscordPresenceTracker.names(change.joined(), 4) + " joined your group's call.");
                         if (!change.left().isEmpty()) sendPresenceNotice(server, membership, change.groupId(),
-                                "Discord: " + DiscordPresenceTracker.names(change.left(), 4) + " left your group's call.");
+                                service + ": " + DiscordPresenceTracker.names(change.left(), 4) + " left your group's call.");
                     }
                 }
                 presenceInitialized = true;
@@ -194,23 +221,23 @@ public final class SvcDvcLink {
             presenceAvailable = false;
             if (server.getTickCount() - lastPresenceWarningTick >= 600) {
                 lastPresenceWarningTick = server.getTickCount();
-                System.err.println("[SVC-DVC-Link] Discord presence cache unavailable; retaining the previous roster.");
+                System.err.println("[SVC-VC Link] Discord presence cache unavailable; retaining the previous roster.");
             }
         }
-        updateVirtualMembers(server, BridgeConfig.PRESENCE_GROUP_LIST.get() ? membership : java.util.Map.of());
-        if (!BridgeConfig.PRESENCE_ACTION_BAR.get()) { clearPresenceBars(server); return; }
+        updateVirtualMembers(server, BridgeConfig.settings().groupList ? membership : java.util.Map.of());
+        if (!BridgeConfig.settings().actionBar) { clearPresenceBars(server); return; }
         java.util.Set<java.util.UUID> recipients = new java.util.HashSet<>();
         long now = System.nanoTime();
         membership.forEach((playerId, groupId) -> {
             var player = server.getPlayerList().getPlayer(playerId);
             if (player == null) return;
             String message;
-            if (!presenceAvailable) message = "Discord: connection unavailable";
-            else if (!mappedChannels.containsKey(groupId)) message = "Discord: connecting group...";
+            if (!presenceAvailable) message = service + ": connection unavailable";
+            else if (flux == null && !mappedChannels.containsKey(groupId)) message = "Discord: connecting group...";
             else {
                 var people = discordPresence.participants(groupId);
                 var speakers = discordPresence.speakers(groupId, now);
-                message = people.isEmpty() ? "Discord: no participants" : "Discord (" + people.size() + "): "
+                message = people.isEmpty() ? service + ": no participants" : service + " (" + people.size() + "): "
                         + DiscordPresenceTracker.names(people, 2)
                         + (speakers.isEmpty() ? "" : " | Speaking: " + DiscordPresenceTracker.names(speakers, 1));
             }
@@ -262,7 +289,7 @@ public final class SvcDvcLink {
             } catch (ReflectiveOperationException | RuntimeException exception) {
                 if (server.getTickCount() - lastPresenceWarningTick >= 600) {
                     lastPresenceWarningTick = server.getTickCount();
-                    System.err.println("[SVC-DVC-Link] SVC virtual-member packet update failed; will retry.");
+                    System.err.println("[SVC-VC Link] SVC virtual-member packet update failed; will retry.");
                 }
             }
         }
@@ -276,32 +303,61 @@ public final class SvcDvcLink {
                 new net.minecraft.server.TickTask(event.getServer().getTickCount(), task)));
         // Create the editable template even when the bridge is disabled.
         try {
-            DiscordTokenConfig.ensureTemplate();
-        } catch (IOException exception) {
-            System.err.println("[SVC-DVC-Link] Unable to create local Discord configuration.");
+            BridgeConfig.configure(CONFIG_PATH, null, null);
+        } catch (IOException | RuntimeException exception) {
+            System.err.println("[SVC-VC Link] Invalid svcvclink.json or legacy configuration; bridge disabled.");
+            return;
         }
-        if (BridgeConfig.ENABLED.get()) reloadBots();
+        if (BridgeConfig.settings().enabled) reloadBots();
+        reloadFluxer();
+    }
+
+    private synchronized boolean reloadAll() {
+        try {
+            FluxerConfig.load(CONFIG_PATH);
+            BridgeConfig.configure(CONFIG_PATH, null, null);
+            return reloadBots() && reloadFluxer();
+        } catch (IOException | RuntimeException invalid) { return false; }
+    }
+
+    private synchronized boolean reloadFluxer() {
+        try {
+            var config = FluxerConfig.load(CONFIG_PATH);
+            if (fluxer != null) fluxer.close();
+            fluxer = config.enabled ? new FluxerBridge(CONFIG_PATH, config, discordPresence) : null;
+            if (fluxer != null) {
+                fluxer.setApi(voiceApi);
+                fluxer.start();
+            }
+            return true;
+        } catch (IOException | RuntimeException invalid) {
+            System.err.println("[SVC-VC Link] Invalid Fluxer configuration; contents hidden.");
+            return false;
+        }
     }
 
 
     private void onVoicechatServerApi(de.maxhenkel.voicechat.api.VoicechatServerApi api) {
         if (api != null) {
-            if (SvcGroupPersistence.isAvailable()) System.out.println("[SVC-DVC-Link] SVC group persistence adapter verified.");
-            else System.err.println("[SVC-DVC-Link] SVC group persistence adapter is unavailable; Discord-only group retention will not work.");
+            if (SvcGroupPersistence.isAvailable()) System.out.println("[SVC-VC Link] SVC group persistence adapter verified.");
+            else System.err.println("[SVC-VC Link] SVC group persistence adapter is unavailable; Discord-only group retention will not work.");
             try {
                 virtualMemberPackets = new SvcVirtualMembers();
-                System.out.println("[SVC-DVC-Link] SVC virtual-member packet adapter verified.");
+                System.out.println("[SVC-VC Link] SVC virtual-member packet adapter verified.");
             } catch (ReflectiveOperationException | RuntimeException exception) {
                 virtualMemberPackets = null;
-                System.err.println("[SVC-DVC-Link] SVC virtual-member packets unavailable for this version; text presence remains available.");
+                System.err.println("[SVC-VC Link] SVC virtual-member packets unavailable for this version; text presence remains available.");
             }
         }
         inboundAudio.setApi(api);
+        voiceApi = api;
+        var flux = fluxer;
+        if (flux != null) flux.setApi(api);
         if (api != null) inboundAudio.updateTargets(VoicechatIntegration.snapshot());
     }
 
     private void logSyncResult(String source, DiscordGroupSynchronizer.Result result) {
-        System.out.println("[SVC-DVC-Link] " + source + " group sync: created=" + result.created()
+        System.out.println("[SVC-VC Link] " + source + " group sync: created=" + result.created()
                 + ", deleted=" + result.deleted() + ", updated=" + result.updated()
                 + ", skipped=" + result.skipped() + ", failed=" + result.failed());
     }
@@ -320,7 +376,7 @@ public final class SvcDvcLink {
                 groupBySlot.put(assignment.slot(), assignment.groupId());
                 receiverSlotByGroup.merge(assignment.groupId(), assignment.slot(), Math::min);
             }
-            int capacity = Math.min(data.botTokens.size(), BridgeConfig.MAX_IDENTITIES.get());
+            int capacity = Math.min(data.botTokens.size(), BridgeConfig.settings().maxIdentities);
             var server = runningServer;
             if (server != null) server.execute(() -> {
                 if (bots != manager || runningServer != server) return;
@@ -339,7 +395,7 @@ public final class SvcDvcLink {
                     manager.disconnectVoice(slot, data.guildId);
                 } else {
                     if (!manager.connectToVoiceChannel(slot, data.guildId, channelId)) {
-                        System.err.println("[SVC-DVC-Link] Could not connect Discord bot identity slot " + (slot + 1)
+                        System.err.println("[SVC-VC Link] Could not connect Discord bot identity slot " + (slot + 1)
                                 + " to its assigned group voice channel.");
                     }
                     boolean receivesGroupAudio = receiverSlotByGroup.getOrDefault(groupId, -1) == slot;
@@ -349,7 +405,7 @@ public final class SvcDvcLink {
                 }
             }
         } catch (IOException exception) {
-            System.err.println("[SVC-DVC-Link] Could not load channel mappings for bot voice assignment.");
+            System.err.println("[SVC-VC Link] Could not load channel mappings for bot voice assignment.");
         }
     }
 
@@ -366,19 +422,19 @@ public final class SvcDvcLink {
         try {
             DiscordTokenConfig.Data data = DiscordTokenConfig.load();
             DiscordBotManager manager = bots;
-            if (!BridgeConfig.ENABLED.get() || manager == null || data.botTokens.isEmpty()) return;
+            if (!BridgeConfig.settings().enabled || manager == null || data.botTokens.isEmpty()) return;
             var botIds = manager.botUserIds();
             // Do not create partially-permissioned channels while configured bot sessions are still starting.
-            if (botIds.size() < Math.min(data.botTokens.size(), BridgeConfig.MAX_IDENTITIES.get())
+            if (botIds.size() < Math.min(data.botTokens.size(), BridgeConfig.settings().maxIdentities)
                     || botIds.stream().anyMatch(String::isBlank)) return;
             var guild = manager.coordinatorGuild(data.guildId);
             if (guild == null) return;
             var state = identitySnapshot();
-            var names = groupNames();
+            var groups = VoicechatIntegration.groupSnapshot();
             String fingerprint = data.guildId + "|" + data.categoryId + "|" + botIds + "|" + state.assignments()
-                    + "|" + names + "|" + discordVoiceRevision.get();
+                    + "|" + groups + "|" + data.privateGroupRoleIds + "|" + discordVoiceRevision.get();
             if (fingerprint.equals(lastSyncFingerprint)) return;
-            DiscordGroupSynchronizer.synchronize(guild, data, state, names, botIds, result -> {
+            DiscordGroupSynchronizer.synchronize(guild, data, state, groups, botIds, result -> {
                 logSyncResult("Automatic", result);
                 synchronizeBotVoiceAssignments();
                 // If another membership event arrived while this sync was running, retry against the latest snapshot.
@@ -386,14 +442,8 @@ public final class SvcDvcLink {
             });
             lastSyncFingerprint = fingerprint;
         } catch (IOException | IllegalStateException exception) {
-            System.err.println("[SVC-DVC-Link] Automatic group synchronization could not start; check configuration and logs.");
+            System.err.println("[SVC-VC Link] Automatic group synchronization could not start; check configuration and logs.");
         }
-    }
-
-    private static java.util.Map<java.util.UUID, String> groupNames() {
-        java.util.Map<java.util.UUID, String> names = new java.util.HashMap<>();
-        VoicechatIntegration.groupSnapshot().forEach((id, info) -> names.put(id, info.name()));
-        return java.util.Map.copyOf(names);
     }
 
     private void rememberMappedChannels(DiscordTokenConfig.Data data) {
@@ -403,6 +453,8 @@ public final class SvcDvcLink {
     }
 
     private boolean retainGroupForDiscord(java.util.UUID groupId) {
+        var flux = fluxer;
+        if (flux != null && flux.retain(groupId)) return true;
         String channelId = mappedChannels.get(groupId);
         if (channelId == null) return false;
         DiscordBotManager manager = bots;
@@ -410,7 +462,7 @@ public final class SvcDvcLink {
     }
 
     private synchronized GroupIdentityCoordinator.Snapshot identitySnapshot() {
-        if (identities == null) identities = new GroupIdentityCoordinator(BridgeConfig.MAX_IDENTITIES.get());
+        if (identities == null) identities = new GroupIdentityCoordinator(BridgeConfig.settings().maxIdentities);
         GroupIdentityCoordinator.Snapshot snapshot = identities.reconcile(VoicechatIntegration.snapshot());
         java.util.Map<java.util.UUID, Integer> slots = new java.util.HashMap<>();
         for (GroupIdentityCoordinator.Assignment assignment : snapshot.assignments()) {
@@ -424,11 +476,14 @@ public final class SvcDvcLink {
     private void forwardMinecraftMicrophonePacket(de.maxhenkel.voicechat.api.events.MicrophonePacketEvent event) {
         var connection = event.getSenderConnection();
         if (connection == null || connection.getPlayer() == null) return;
-        Integer slot = audioSlots.get(connection.getPlayer().getUuid());
+        if (event.getPacket().isWhispering()) return;
+        var player = connection.getPlayer().getUuid();
+        var flux = fluxer;
+        if (flux != null && connection.getGroup() != null)
+            flux.send(player, connection.getGroup().getId(), event.getPacket().getOpusEncodedData());
+        Integer slot = audioSlots.get(player);
         DiscordBotManager manager = bots;
         if (slot == null || manager == null) return;
-        // Never forward SVC whispers into the shared Discord group channel.
-        if (event.getPacket().isWhispering()) return;
         byte[] opus = event.getPacket().getOpusEncodedData();
         if (opus != null && opus.length > 0) manager.forwardMinecraftAudio(slot, opus);
     }
@@ -439,7 +494,7 @@ public final class SvcDvcLink {
         try {
             data = DiscordTokenConfig.load();
         } catch (IOException exception) {
-            System.err.println("[SVC-DVC-Link] Invalid Discord configuration; existing gateways retained.");
+            System.err.println("[SVC-VC Link] Invalid Discord configuration; existing gateways retained.");
             return false;
         }
         discordPresence.clear();
@@ -449,7 +504,7 @@ public final class SvcDvcLink {
             updateVirtualMembers(runningServer, java.util.Map.of());
             clearPresenceBars(runningServer);
         }
-        if (!BridgeConfig.ENABLED.get()) {
+        if (!BridgeConfig.settings().enabled) {
             if (bots != null) { bots.close(); bots = null; }
             activeGuildId = "";
             return true;
@@ -460,9 +515,9 @@ public final class SvcDvcLink {
         lastSyncFingerprint = "";
         channelPlanner.clear();
         if (identities != null) identities.clear();
-        identities = new GroupIdentityCoordinator(BridgeConfig.MAX_IDENTITIES.get());
+        identities = new GroupIdentityCoordinator(BridgeConfig.settings().maxIdentities);
         if (data.botTokens.isEmpty()) {
-            System.out.println("[SVC-DVC-Link] No Discord bot tokens configured.");
+            System.out.println("[SVC-VC Link] No Discord bot tokens configured.");
             return true;
         }
         activeGuildId = data.guildId;
@@ -472,10 +527,10 @@ public final class SvcDvcLink {
             discordVoiceRevision.incrementAndGet();
             scheduleAutomaticSync();
         });
-        bots.start(data.botTokens, BridgeConfig.MAX_IDENTITIES.get()).whenComplete((count, error) -> {
-            if (error != null) System.err.println("[SVC-DVC-Link] Discord gateway startup failed.");
+        bots.start(data.botTokens, BridgeConfig.settings().maxIdentities).whenComplete((count, error) -> {
+            if (error != null) System.err.println("[SVC-VC Link] Discord gateway startup failed.");
             else {
-                System.out.println("[SVC-DVC-Link] Initialized " + count
+                System.out.println("[SVC-VC Link] Initialized " + count
                         + " ready Discord gateway instances.");
                 scheduleAutomaticSync();
             }
@@ -485,6 +540,8 @@ public final class SvcDvcLink {
 
     private synchronized void onServerStopping(ServerStoppingEvent event) {
         runningServer = null;
+        if (fluxer != null) { fluxer.close(); fluxer = null; }
+        voiceApi = null;
         if (bots != null) { bots.close(); bots = null; }
         inboundAudio.close();
         discordPresence.clear();

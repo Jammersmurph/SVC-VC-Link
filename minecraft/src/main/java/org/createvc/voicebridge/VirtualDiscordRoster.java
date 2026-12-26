@@ -11,6 +11,7 @@ final class VirtualDiscordRoster {
     private final Set<UUID> resync = new HashSet<>();
 
     static UUID memberId(UUID groupId, String discordId) {
+        // Keep the original UUID namespace so upgrades preserve individual SVC volume settings.
         return UUID.nameUUIDFromBytes(("svcdvclink:discord-member:" + groupId + ":" + discordId)
                 .getBytes(StandardCharsets.UTF_8));
     }
@@ -27,7 +28,8 @@ final class VirtualDiscordRoster {
             if (groupId != null) {
                 for (var person : participants.getOrDefault(groupId, List.of())) {
                     UUID id = memberId(groupId, person.id());
-                    if (!realPlayerIds.contains(id)) next.put(id, new Entry(id, groupId, "[Discord] " + person.name()));
+                    String label = person.id().startsWith("fluxer:") ? "[Fluxer] " : "[Discord] ";
+                    if (!realPlayerIds.contains(id)) next.put(id, new Entry(id, groupId, label + person.name()));
                 }
             }
             var previous = sent.getOrDefault(recipient, Map.of());

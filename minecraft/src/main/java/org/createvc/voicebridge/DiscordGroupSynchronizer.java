@@ -23,7 +23,7 @@ public final class DiscordGroupSynchronizer {
 
     public static void synchronize(Guild guild, DiscordTokenConfig.Data config,
                                    GroupIdentityCoordinator.Snapshot identities,
-                                   Map<UUID, String> groupNames,
+                                   Map<UUID, VoicechatIntegration.GroupInfo> groups,
                                    List<String> allBotUserIds,
                                    java.util.function.Consumer<Result> completion) {
         if (guild == null) throw new IllegalStateException("No ready bot can access the configured Discord guild");
@@ -36,10 +36,7 @@ public final class DiscordGroupSynchronizer {
         }
 
         Map<String, String> mappings = new HashMap<>(config.channelMappings);
-        List<String> managedBotIds = new ArrayList<>(allBotUserIds.stream()
-                .filter(id -> id != null && id.matches("[0-9]{17,20}")).distinct().toList());
         String coordinatorId = guild.getSelfMember().getId();
-        if (!managedBotIds.contains(coordinatorId)) managedBotIds.add(coordinatorId);
         Map<UUID, List<String>> botsByGroup = new HashMap<>();
         for (GroupIdentityCoordinator.Assignment assignment : identities.assignments()) {
             if (assignment.slot() >= 0 && assignment.slot() < allBotUserIds.size()) {
@@ -49,6 +46,14 @@ public final class DiscordGroupSynchronizer {
                 }
             }
         }
+
+        // Retained Discord-only groups still need staff-role changes reconciled.
+        groups.keySet().forEach(id -> {
+            String channelId = mappings.get(id.toString());
+            if (channelId != null && DiscordChannelManager.hasHumanParticipants(guild.getVoiceChannelById(channelId))) {
+                botsByGroup.computeIfAbsent(id, ignored -> new ArrayList<>());
+            }
+        });
 
         AtomicInteger created = new AtomicInteger(), deleted = new AtomicInteger();
         AtomicInteger updated = new AtomicInteger(), skipped = new AtomicInteger(), failed = new AtomicInteger();
@@ -85,6 +90,9 @@ public final class DiscordGroupSynchronizer {
         }
 
         for (Map.Entry<UUID, List<String>> entry : botsByGroup.entrySet()) {
+            var group = groups.get(entry.getKey());
+            // Missing metadata must never accidentally publish a protected group.
+            if (group == null) { failed.incrementAndGet(); continue; }
             String groupKey = entry.getKey().toString();
             List<String> desiredBotIds = new ArrayList<>(entry.getValue().stream().distinct().toList());
             if (!desiredBotIds.contains(coordinatorId)) desiredBotIds.add(coordinatorId);
@@ -94,8 +102,8 @@ public final class DiscordGroupSynchronizer {
                 // All configured bot identities are the complete set of overrides this mod manages.
                 pending.incrementAndGet();
                 DiscordChannelManager.synchronizePrivateGroupMembers(guild, existingChannelId,
-                        BridgeDisplayNames.channelName(groupNames.get(entry.getKey()), entry.getKey()),
-                        managedBotIds, desiredBotIds, () -> {
+                        BridgeDisplayNames.channelName(group.name(), entry.getKey()),
+                        desiredBotIds, config.categoryId, group.passwordProtected(), config.privateGroupRoleIds, () -> {
                             updated.incrementAndGet();
                             finishOne.run();
                         }, error -> { failed.incrementAndGet(); finishOne.run(); });
@@ -103,8 +111,8 @@ public final class DiscordGroupSynchronizer {
             }
             pending.incrementAndGet();
             DiscordChannelManager.createPrivateGroupChannel(guild, config.categoryId, entry.getKey(),
-                    groupNames.get(entry.getKey()),
-                    desiredBotIds, channel -> {
+                    group.name(),
+                    desiredBotIds, group.passwordProtected(), config.privateGroupRoleIds, channel -> {
                         synchronized (mappings) {
                             mappings.put(groupKey, channel.getId());
                             if (!persist(mappings, failed)) {

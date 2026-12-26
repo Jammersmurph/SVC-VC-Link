@@ -1,4 +1,6 @@
-# SVC-DVC Link control protocol v1
+# SVC-VC Link control protocol v1
+
+This protocol belongs to the optional TypeScript test harness. The NeoForge mod does not use a separate service.
 
 JSON messages over a WebSocket authenticated using `Authorization: Bearer <BRIDGE_TOKEN>`. Every message contains `v: 1`, a nonnegative integer `seq`, and a `type`.
 
