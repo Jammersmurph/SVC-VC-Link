@@ -11,6 +11,36 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FluxerTest {
+    @Test void selfHostedInviteUsesValidatedApplicationOnly() throws Exception {
+        var endpoints = FluxerConfig.Endpoints.explicit("https://chat.test/proxy/api","wss://chat.test/gateway");
+        String url = FluxerBotSetup.invite(endpoints,"{\"id\":\"123\",\"name\":\"private\"}","456");
+        assertEquals("https://chat.test/proxy/api/v1/oauth2/authorize?response_type=code&client_id=123&scope=bot&permissions=372245520&guild_id=456",url);
+        assertThrows(java.io.IOException.class, () -> FluxerBotSetup.invite(endpoints,"{\"id\":\"123&other\"}",""));
+        assertThrows(java.io.IOException.class, () -> FluxerBotSetup.invite(endpoints,"{\"id\":\"123\",\"bot_require_code_grant\":true}",""));
+    }
+
+    @Test void botEditsProtectOtherProvidersAndRejectStaleValidation(@TempDir Path dir) throws Exception {
+        var path = dir.resolve(BridgeConfig.FILE);
+        DiscordTokenConfig.addBotToken(path,"discord");
+        var initial = FluxerConfig.load(path);
+        var cfg = FluxerConfig.edit(path,c -> {
+            c.instance = "https://chat.test";
+            c.guildId = "123";
+            c.categoryId = "456";
+        });
+        assertThrows(IllegalStateException.class, () -> FluxerConfig.add(path,initial,"wrong-instance"));
+        assertEquals(1,FluxerConfig.add(path,cfg,"one"));
+        assertEquals(2,FluxerConfig.add(path,cfg,"two"));
+        FluxerConfig.edit(path,c -> c.enabled = true);
+        String saved = java.nio.file.Files.readString(path);
+        assertThrows(java.io.IOException.class, () -> FluxerConfig.add(path,cfg,"one"));
+        assertThrows(java.io.IOException.class, () -> FluxerConfig.edit(path,c -> c.maxIdentities = 31));
+        assertEquals(saved,java.nio.file.Files.readString(path));
+        assertEquals(List.of("two"),FluxerConfig.remove(path,1).botTokens);
+        assertFalse(FluxerConfig.remove(path,1).enabled);
+        assertEquals(List.of("discord"),DiscordTokenConfig.load(path).botTokens);
+    }
+
     @Test void discoveryAndCustomPaths() {
         var manifest = JsonParser.parseString("""
             {"endpoints":{"api":"https://internal/api","api_public":"https://site.test:8443/proxy/api/",

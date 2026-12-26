@@ -1,0 +1,157 @@
+package org.createvc.voicebridge;
+
+import com.mojang.brigadier.arguments.*;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.ClickEvent;
+import net.minecraft.network.chat.Component;
+import java.io.IOException;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.function.BooleanSupplier;
+import java.util.function.Supplier;
+
+final class FluxerCommands {
+    private final Path path;
+    private final BooleanSupplier reload;
+    private final Supplier<List<String>> ready;
+
+    FluxerCommands(Path path, BooleanSupplier reload, Supplier<List<String>> ready) {
+        this.path = path;
+        this.reload = reload;
+        this.ready = ready;
+    }
+
+    LiteralArgumentBuilder<CommandSourceStack> bots() {
+        var cmd = Commands.literal("bot").executes(c -> {
+            say(c.getSource(),"Fluxer: list | invite <slot> | remove <slot>. Add tokens only in the server console.");
+            return 1;
+        });
+        cmd.then(Commands.literal("add").requires(BotCommands::isConsole)
+                .then(Commands.argument("token",StringArgumentType.greedyString())
+                        .executes(c -> lookup(c.getSource(),0,StringArgumentType.getString(c,"token")))));
+        cmd.then(Commands.literal("list").executes(c -> {
+            var source = c.getSource();
+            try {
+                var cfg = FluxerConfig.load(path);
+                var ids = ready.get();
+                say(source,"Fluxer bots: " + cfg.botTokens.size() + "; max active: " + cfg.maxIdentities);
+                for (int i = 0; i < cfg.botTokens.size(); i++) {
+                    int slot = i + 1;
+                    String status = !cfg.enabled || i >= cfg.maxIdentities ? "inactive"
+                            : i < ids.size() && !ids.get(i).isBlank() ? "READY (" + ids.get(i) + ")" : "not ready";
+                    link(source,"Slot " + slot + ": " + status + " [Get invite]",ClickEvent.Action.RUN_COMMAND,
+                            "/svcvc fluxer bot invite " + slot);
+                }
+                return 1;
+            } catch (IOException | RuntimeException e) { return failure(source); }
+        }));
+        cmd.then(Commands.literal("invite").then(Commands.argument("slot",IntegerArgumentType.integer(1,30))
+                .executes(c -> lookup(c.getSource(),IntegerArgumentType.getInteger(c,"slot"),null))));
+        cmd.then(Commands.literal("remove").then(Commands.argument("slot",IntegerArgumentType.integer(1,30))
+                .executes(c -> {
+                    try {
+                        var cfg = FluxerConfig.remove(path,IntegerArgumentType.getInteger(c,"slot"));
+                        say(c.getSource(),"Removed local slot; later slots renumbered. The bot remains in the Fluxer guild.");
+                        return apply(c.getSource(),cfg);
+                    } catch (IOException | RuntimeException e) { return failure(c.getSource()); }
+                })));
+        return cmd;
+    }
+
+    private int lookup(CommandSourceStack source, int slot, String supplied) {
+        try {
+            var cfg = FluxerConfig.load(path);
+            if (slot > cfg.botTokens.size()) return error(source,"No Fluxer bot in that slot.");
+            String token = slot == 0 ? supplied : cfg.botTokens.get(slot - 1);
+            if (slot == 0 && (cfg.botTokens.contains(token) || cfg.botTokens.size() >= 30))
+                return error(source,"Duplicate Fluxer token or full bot pool.");
+            say(source,"Validating with Fluxer; token hidden.");
+            Thread.startVirtualThread(() -> {
+                try {
+                    String url = FluxerBotSetup.validate(cfg,token);
+                    source.getServer().execute(() -> {
+                        try {
+                            int number = slot == 0 ? FluxerConfig.add(path,cfg,token) : slot;
+                            link(source,"Invite Fluxer bot in slot " + number + ": " + url,ClickEvent.Action.OPEN_URL,url);
+                            say(source,"Approve the invite in Fluxer, then run /svcvc fluxer reload.");
+                            if (slot == 0 && cfg.enabled) apply(source,cfg);
+                        } catch (IOException | RuntimeException e) { failure(source); }
+                    });
+                } catch (Exception e) {
+                    source.getServer().execute(() -> error(source,"Fluxer validation failed. Check the instance, bot token and code grant settings."));
+                }
+            });
+            return 1;
+        } catch (IOException | RuntimeException e) { return failure(source); }
+    }
+
+    LiteralArgumentBuilder<CommandSourceStack> config() {
+        var cmd = Commands.literal("config");
+        for (String field : List.of("instance","guild","category","enabled","maxBots")) {
+            var setting = Commands.literal(field);
+            // An operator must never be able to redirect existing credentials to another server.
+            if (field.equals("instance")) setting.requires(BotCommands::isConsole);
+            cmd.then(setting.then(Commands.argument("value",StringArgumentType.greedyString()).executes(c -> {
+                String value = StringArgumentType.getString(c,"value");
+                try {
+                    var cfg = FluxerConfig.edit(path,data -> change(data,field,value));
+                    return apply(c.getSource(),cfg);
+                } catch (IOException | RuntimeException e) {
+                    return error(c.getSource(),"Check the value and setup. Disable Fluxer and clear managed channels before changing destinations. Set the instance before adding bots.");
+                }
+            })));
+        }
+        return cmd;
+    }
+
+    static void change(FluxerConfig cfg,String field,String value) {
+        if (field.equals("enabled")) {
+            if (!value.equals("true") && !value.equals("false")) throw new IllegalArgumentException();
+            cfg.enabled = Boolean.parseBoolean(value);
+            return;
+        }
+        if (field.equals("maxBots")) {
+            cfg.maxIdentities = Integer.parseInt(value);
+            return;
+        }
+        if (cfg.enabled || !cfg.channelMappings.isEmpty()) throw new IllegalStateException();
+        if (field.equals("instance")) {
+            if (!cfg.botTokens.isEmpty()) throw new IllegalStateException();
+            cfg.instance = FluxerConfig.secure(value,"https").toString().replaceAll("/+$","");
+            cfg.apiUrl = cfg.gatewayUrl = cfg.guildId = cfg.categoryId = cfg.owner = "";
+            cfg.privateGroupRoleIds = List.of();
+        } else if (!FluxerConfig.id(value)) throw new IllegalArgumentException();
+        else if (field.equals("guild")) {
+            if (!value.equals(cfg.guildId)) {
+                cfg.guildId = value;
+                cfg.categoryId = "";
+                cfg.privateGroupRoleIds = List.of();
+            }
+        } else cfg.categoryId = value;
+    }
+
+    private int apply(CommandSourceStack source, FluxerConfig cfg) {
+        if (!reload.getAsBoolean()) return failure(source);
+        say(source,cfg.enabled ? "Fluxer restarting. Check /svcvc fluxer status." : "Saved. Fluxer is disabled.");
+        return 1;
+    }
+
+    private static void say(CommandSourceStack source,String message) {
+        source.sendSuccess(() -> Component.literal(message),false);
+    }
+
+    private static void link(CommandSourceStack source,String label,ClickEvent.Action action,String value) {
+        source.sendSuccess(() -> Component.literal(label).withStyle(s -> s.withClickEvent(new ClickEvent(action,value))),false);
+    }
+
+    private static int failure(CommandSourceStack source) {
+        return error(source,"Check the Fluxer slot and svcvclink.json. Configuration contents hidden.");
+    }
+
+    private static int error(CommandSourceStack source,String message) {
+        source.sendFailure(Component.literal(message));
+        return 0;
+    }
+}

@@ -25,7 +25,7 @@ Both providers start disabled. This example shows the structure; do not replace 
     "privateGroupRoleIds": [], "channelMappings": {}
   },
   "fluxer": {
-    "enabled": false, "instance": "https://fluxer.com",
+    "enabled": false, "maxIdentities": 30, "instance": "https://fluxer.com",
     "apiUrl": "", "gatewayUrl": "",
     "guildId": "", "categoryId": "", "botTokens": [],
     "privateGroupRoleIds": [], "channelMappings": {}, "owner": ""

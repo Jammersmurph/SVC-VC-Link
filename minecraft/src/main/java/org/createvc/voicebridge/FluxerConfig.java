@@ -10,6 +10,7 @@ import java.util.*;
 final class FluxerConfig {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     boolean enabled;
+    int maxIdentities = 30;
     String instance = "https://fluxer.com";
     String apiUrl = "", gatewayUrl = "";
     String guildId = "", categoryId = "";
@@ -52,7 +53,11 @@ final class FluxerConfig {
 
     static FluxerConfig decode(JsonObject section) throws IOException {
         var config = JSON.fromJson(section, FluxerConfig.class);
-        if (config == null) throw new IOException("Empty Fluxer configuration");
+        if (config == null || config.maxIdentities < 1 || config.maxIdentities > 30
+                || config.botTokens == null || config.botTokens.size() > 30 || config.channelMappings == null
+                || config.botTokens.stream().anyMatch(t -> !validToken(t))
+                || new HashSet<>(config.botTokens).size() != config.botTokens.size())
+            throw new IOException("Invalid Fluxer bot pool");
         if (!config.enabled) return config;
         secure(config.instance, "https");
         config.instance = config.instance.replaceAll("/+$", "");
@@ -61,9 +66,7 @@ final class FluxerConfig {
             var endpoints = Endpoints.explicit(config.apiUrl, config.gatewayUrl);
             owner += "|" + endpoints.api() + "|" + endpoints.gateway();
         }
-        if (!id(config.guildId) || !id(config.categoryId) || config.botTokens.isEmpty() || config.botTokens.size() > 30
-                || config.botTokens.stream().anyMatch(t -> t == null || t.isBlank() || t.matches("(?s).*\\s.*"))
-                || new HashSet<>(config.botTokens).size() != config.botTokens.size()
+        if (!id(config.guildId) || !id(config.categoryId) || config.botTokens.isEmpty()
                 || config.privateGroupRoleIds.stream().anyMatch(r -> !id(r) || r.equals(config.guildId))
                 || config.channelMappings.values().stream().anyMatch(c -> !id(c))
                 || new HashSet<>(config.channelMappings.values()).size() != config.channelMappings.size()
@@ -75,5 +78,38 @@ final class FluxerConfig {
 
     synchronized void save(Path path) throws IOException {
         BridgeConfig.update(path,"fluxer",this);
+    }
+
+    static boolean validToken(String token) {
+        return token != null && !token.isEmpty() && token.length() <= 512
+                && token.chars().allMatch(c -> c >= 33 && c <= 126);
+    }
+
+    static FluxerConfig edit(Path path, java.util.function.Consumer<FluxerConfig> change) throws IOException {
+        synchronized (BridgeConfig.class) {
+            var next = load(path);
+            change.accept(next);
+            next = decode(JSON.toJsonTree(next).getAsJsonObject());
+            next.save(path);
+            return next;
+        }
+    }
+
+    static int add(Path path, FluxerConfig validated, String token) throws IOException {
+        return edit(path, cfg -> {
+            if (!Objects.equals(cfg.instance,validated.instance) || !Objects.equals(cfg.apiUrl,validated.apiUrl)
+                    || !Objects.equals(cfg.gatewayUrl,validated.gatewayUrl) || !Objects.equals(cfg.guildId,validated.guildId))
+                throw new IllegalStateException("Destination changed");
+            cfg.botTokens = new ArrayList<>(cfg.botTokens);
+            cfg.botTokens.add(token);
+        }).botTokens.size();
+    }
+
+    static FluxerConfig remove(Path path, int slot) throws IOException {
+        return edit(path, cfg -> {
+            cfg.botTokens = new ArrayList<>(cfg.botTokens);
+            cfg.botTokens.remove(slot - 1);
+            if (cfg.botTokens.isEmpty()) cfg.enabled = false;
+        });
     }
 }

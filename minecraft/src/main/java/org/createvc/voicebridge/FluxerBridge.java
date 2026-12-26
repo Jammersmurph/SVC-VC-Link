@@ -46,7 +46,7 @@ final class FluxerBridge implements AutoCloseable {
         this.path = path;
         this.config = config;
         this.presence = presence;
-        identities = new GroupIdentityCoordinator(config.botTokens.size());
+        identities = new GroupIdentityCoordinator(capacity());
     }
 
     void start() {
@@ -64,9 +64,15 @@ final class FluxerBridge implements AutoCloseable {
         }, 10, 10, TimeUnit.MILLISECONDS);
     }
 
+    private int capacity() { return Math.min(config.maxIdentities,config.botTokens.size()); }
+
+    List<String> readyIds() {
+        return bots.stream().map(b -> b.closed || b.user == null ? "" : b.user).toList();
+    }
+
     String status() {
         return "Fluxer: " + state + "; " + bots.stream().filter(b -> !b.closed && b.user != null).count()
-                + "/" + config.botTokens.size() + " gateways ready, " + bots.stream().filter(b -> b.handle != 0).count()
+                + "/" + capacity() + " gateways ready, " + bots.stream().filter(b -> b.handle != 0).count()
                 + " voice connections.";
     }
 
@@ -135,7 +141,7 @@ final class FluxerBridge implements AutoCloseable {
             policies.clear();
         }
         if (bots.isEmpty()) {
-            for (String token : config.botTokens) {
+            for (String token : config.botTokens.subList(0,capacity())) {
                 var bot = new FluxerGateway(token, config.guildId, voice, timer, bots.isEmpty() ? this::gatewayEvent : ignored -> {});
                 bots.add(bot);
                 bot.connect(http, endpoints.gateway());
@@ -239,10 +245,12 @@ final class FluxerBridge implements AutoCloseable {
     }
 
     private void persist() throws IOException {
-        var disk = FluxerConfig.load(path);
-        if (!disk.enabled || !config.owner.equals(disk.owner)) throw new IOException();
-        disk.channelMappings = config.channelMappings;
-        disk.save(path);
+        synchronized (BridgeConfig.class) {
+            var disk = FluxerConfig.load(path);
+            if (closed || !disk.enabled || !config.owner.equals(disk.owner)) throw new IOException();
+            disk.channelMappings = config.channelMappings;
+            disk.save(path);
+        }
     }
 
     static JsonObject channelBody(FluxerConfig cfg, VoicechatIntegration.GroupInfo group, JsonObject category, Set<String> bots) {

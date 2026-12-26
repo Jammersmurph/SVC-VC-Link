@@ -51,6 +51,11 @@ Most configuration can be managed directly in Minecraft by an operator
 | Command | What it does |
 | --- | --- |
 | `/svcvc fluxer status` | Check Fluxer gateways and voice connections. |
+| `/svcvc fluxer bot list` | Check Fluxer slots and retrieve invites. |
+| `/svcvc fluxer bot invite <slot>` | Get a clickable invite on the configured instance. |
+| `/svcvc fluxer bot remove <slot>` | Remove a local Fluxer slot. |
+| `/svcvc fluxer config maxBots <1–30>` | Set active Fluxer capacity. |
+| `/svcvc fluxer config enabled true` | Enable Fluxer independently of Discord. |
 | `/svcvc fluxer reload` | Reload only Fluxer. |
 | `/svcvc config show` | Show non-secret settings. |
 | `/svcvc config enabled false` / `true` | Disable or enable Discord. |
@@ -69,6 +74,8 @@ Most configuration can be managed directly in Minecraft by an operator
 
 Players can use `/svcvc participants` to see their group's external participants.
 In the server console, omit the leading `/`.
+
+For console-only token entry and self-hosted instance selection, see [Fluxer bot setup](docs/FLUXER.md).
 
 **Security:** never enter bot tokens in Minecraft chat. Add them to the private
 `config/svcvclink.json` file, then reload. Changing the Discord destination

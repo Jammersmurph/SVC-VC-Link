@@ -2,12 +2,42 @@
 
 Use a Linux x86-64 Minecraft server, Java 21 and Simple Voice Chat. The development JAR bundles the LiveKit client. No player-side changes or separate bridge service are needed. Fluxer must offer LiveKit voice over WSS. Peer-to-peer rooms are unsupported. Live Fluxer interoperability is still being tested.
 
-1. Create one bot application on your Fluxer instance for each simultaneous Minecraft speaker (1–30). Invite each bot to the same guild. Grant View Channel, Connect, Speak and Change Nickname. The first bot also needs Manage Channels and permission to edit permission overwrites (Manage Roles).
+## Create → add → invite
+
+Create one bot application on your Fluxer instance for each simultaneous Minecraft speaker (1–30). Leave the OAuth2 code grant requirement off. Grant View Channel, Connect, Speak and Change Nickname. The first bot also needs Manage Channels and permission to edit permission overwrites (Manage Roles).
+
+On a fresh install, set the destination **before adding tokens**. Use the server console without a leading slash. Skip the instance command for hosted Fluxer (`https://fluxer.com`) or if you already configured explicit endpoints. Setting the instance clears previous endpoint overrides, guild, category and staff roles; it requires a disabled provider with no tokens or owned channels.
+
+```text
+svcvc fluxer config instance https://chat.example.org
+svcvc fluxer config guild <guildId>
+svcvc fluxer config category <categoryId>
+svcvc fluxer bot add <token>
+```
+
+Instance changes and token entry are console-only. AMP may retain console history. To avoid this, use the file setup below. The mod validates each bot against the configured instance, saves it and prints an invite. Approve the invite in the correct guild. Repeat `bot add` and approval for each additional bot.
+
+Operators can retrieve the invite and activate the bridge in Minecraft:
+
+```text
+/svcvc fluxer bot invite 1
+/svcvc fluxer config maxBots 1
+/svcvc fluxer config enabled true
+/svcvc fluxer bot list
+/svcvc fluxer status
+```
+
+Increase `maxBots` to activate additional slots. If already enabled, run `/svcvc fluxer reload` after inviting. Removing a slot with `/svcvc fluxer bot remove 1` renumbers later slots and leaves the bot in the guild. Removing the last token disables Fluxer. These commands do not restart Discord.
+
+## Private file setup
+
+1. Create and invite bots as above, or retrieve invites after entering the tokens with `/svcvc fluxer bot invite <slot>`.
 2. Start the server once. Edit only the `fluxer` object inside `config/svcvclink.json` privately on the server. Use raw bot tokens without a `Bot ` prefix. Never reuse Discord credentials.
 
 ```json
 {
   "enabled": true,
+  "maxIdentities": 30,
   "instance": "https://fluxer.com",
   "apiUrl": "",
   "gatewayUrl": "",

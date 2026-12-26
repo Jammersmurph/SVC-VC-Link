@@ -55,8 +55,12 @@ public final class SvcVcLink {
     }
 
     private void registerCommands(RegisterCommandsEvent event) {
+        var setup = new FluxerCommands(CONFIG_PATH,this::reloadFluxer,
+                () -> fluxer == null ? java.util.List.of() : fluxer.readyIds());
         var root = event.getDispatcher().register(Commands.literal("svcvc")
                 .then(Commands.literal("fluxer").requires(source -> source.hasPermission(3))
+                        .then(setup.bots())
+                        .then(setup.config())
                         .then(Commands.literal("status").executes(context -> {
                             context.getSource().sendSuccess(() -> Component.literal(fluxer == null ? "Fluxer disabled" : fluxer.status()), false);
                             return 1;
