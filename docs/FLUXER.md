@@ -1,6 +1,6 @@
 # Fluxer development preview
 
-Use a Linux x86-64 Minecraft server, Java 21 and Simple Voice Chat. The development JAR bundles the LiveKit client. No player-side changes or separate bridge service are needed. Fluxer must offer LiveKit voice over WSS. Peer-to-peer rooms are unsupported. Live Fluxer interoperability is still being tested.
+Use a Linux x86-64 Minecraft server, Java 21 and Simple Voice Chat. The development JAR bundles the LiveKit client. No player-side changes or separate bridge service are needed. Fluxer may advertise its LiveKit endpoint as HTTPS or WSS. The mod connects over WSS and preserves reverse-proxy paths such as `/livekit`. Peer-to-peer rooms are unsupported.
 
 ## Create → add → invite
 

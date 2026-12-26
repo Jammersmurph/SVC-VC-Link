@@ -6,6 +6,8 @@ On Linux x86-64, Gradle builds `minecraft/fluxvoice` with Go 1.26.8+ and GCC as 
 
 ## Discord
 
+`privateTink` packages Tink with its own relocated Protobuf classes. This avoids a Java module conflict with GriefLogger, which also exports `com.google.protobuf`.
+
 libdave-jvm 0.2.0's `api` owns `DaveFactory`, while `impl-jni` owns
 `NativeDaveFactory`. Both contain classes in `moe.kyokobot.libdave`, `.impl`
 and `.netty`. Separate NeoForge Jar-in-Jar entries cause JPMS split-package

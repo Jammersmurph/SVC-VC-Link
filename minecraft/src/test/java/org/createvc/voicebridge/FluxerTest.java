@@ -11,6 +11,12 @@ import org.junit.jupiter.api.io.TempDir;
 import static org.junit.jupiter.api.Assertions.*;
 
 class FluxerTest {
+    @Test void liveKitOriginKeepsProxyPathAndRequiresTls() {
+        assertEquals("wss://example.org:8443/livekit",FluxerGateway.mediaUrl("https://example.org:8443/livekit"));
+        assertEquals("wss://example.org/socket",FluxerGateway.mediaUrl("wss://example.org/socket"));
+        assertThrows(IllegalArgumentException.class, () -> FluxerGateway.mediaUrl("http://example.org/livekit"));
+        assertThrows(IllegalArgumentException.class, () -> FluxerGateway.mediaUrl("https://user@example.org/livekit"));
+    }
     @Test void selfHostedInviteUsesValidatedApplicationOnly() throws Exception {
         var endpoints = FluxerConfig.Endpoints.explicit("https://chat.test/proxy/api","wss://chat.test/gateway");
         String url = FluxerBotSetup.invite(endpoints,"{\"id\":\"123\",\"name\":\"private\"}","456");
@@ -122,11 +128,11 @@ class FluxerTest {
             assertEquals(4,sent.getLast().get("op").getAsInt());
             String grant = """
                 {"op":0,"t":"VOICE_SERVER_UPDATE","d":{"guild_id":"1","channel_id":"3",
-                "endpoint":"wss://voice.test","token":"grant","connection_id":"abc"}}
+                "endpoint":"https://voice.test/livekit","token":"grant","connection_id":"abc"}}
                 """;
             gateway.onText(ws,grant.replace("\"3\"","\"4\""),true);
             gateway.onText(ws,grant,true);
-            assertEquals("wss://voice.test:grant:1",joining.get(3,TimeUnit.SECONDS));
+            assertEquals("wss://voice.test/livekit:grant:1",joining.get(3,TimeUnit.SECONDS));
             gateway.assign(null,false);
             release.complete(42L);
             assertEquals(42L,closed.get(3,TimeUnit.SECONDS));

@@ -45,6 +45,7 @@ final class FluxerGateway implements WebSocket.Listener, AutoCloseable {
     volatile String user, channel;
     volatile long handle;
     volatile boolean closed;
+    volatile long retryAfter;
     final long started = System.nanoTime();
 
     FluxerGateway(String token, String guild, Voice voice, ScheduledExecutorService timer, Consumer<JsonObject> events) {
@@ -94,6 +95,12 @@ final class FluxerGateway implements WebSocket.Listener, AutoCloseable {
             case 7, 9 -> close();
             case 0 -> {
                 String event = msg.get("t").getAsString();
+                if ("RATE_LIMITED".equals(event)) {
+                    retryAfter = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
+                    System.err.println("[SVC-VC Link] Fluxer rate limited the gateway; pausing retries for one minute.");
+                    close();
+                    return;
+                }
                 if ("READY".equals(event)) user = msg.getAsJsonObject("d").getAsJsonObject("user").get("id").getAsString();
                 if ("VOICE_SERVER_UPDATE".equals(event)) grant(msg.getAsJsonObject("d"));
                 events.accept(msg);
@@ -141,6 +148,11 @@ final class FluxerGateway implements WebSocket.Listener, AutoCloseable {
         return obj.has(key) && !obj.get(key).isJsonNull() ? obj.get(key).getAsString() : "";
     }
 
+    static String mediaUrl(String endpoint) {
+        // LiveKit accepts HTTPS origins as well as WSS. Keep reverse-proxy paths intact.
+        return FluxerConfig.secure(endpoint.replaceFirst("(?i)^https://","wss://"),"wss").toString();
+    }
+
     private void grant(JsonObject data) {
         if (channel == null || !channel.equals(text(data, "channel_id"))
                 || (data.has("guild_id") && !guild.equals(text(data, "guild_id")))) return;
@@ -148,7 +160,13 @@ final class FluxerGateway implements WebSocket.Listener, AutoCloseable {
             System.err.println("[SVC-VC Link] Fluxer requires LiveKit voice; P2P rooms are unsupported.");
             return;
         }
-        String url = FluxerConfig.secure(text(data, "endpoint"), "wss").toString();
+        String url;
+        try {
+            url = mediaUrl(text(data, "endpoint"));
+        } catch (IllegalArgumentException invalid) {
+            System.err.println("[SVC-VC Link] Fluxer supplied an invalid voice endpoint; expected HTTPS or WSS.");
+            return;
+        }
         connection = text(data, "connection_id");
         long ticket = ++generation;
         int subscribe = receive ? 1 : 0;
@@ -165,6 +183,7 @@ final class FluxerGateway implements WebSocket.Listener, AutoCloseable {
 
     @Override public void onError(WebSocket ws, Throwable error) { close(); }
     @Override public CompletionStage<?> onClose(WebSocket ws, int status, String reason) {
+        if (status == 4008) retryAfter = System.nanoTime() + TimeUnit.SECONDS.toNanos(60);
         close();
         return null;
     }

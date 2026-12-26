@@ -134,6 +134,10 @@ final class FluxerBridge implements AutoCloseable {
                 ? FluxerConfig.Endpoints.discover(request("GET","/.well-known/fluxer",null))
                 : FluxerConfig.Endpoints.explicit(config.apiUrl, config.gatewayUrl);
         if (bots.stream().anyMatch(b -> b.closed || (b.user == null && System.nanoTime()-b.started > 30_000_000_000L))) {
+            if (bots.stream().anyMatch(b -> b.retryAfter != 0 && b.retryAfter - System.nanoTime() > 0)) {
+                state = "rate limited; waiting to reconnect";
+                return;
+            }
             routes = Map.of();
             bots.forEach(FluxerGateway::close);
             bots.clear();

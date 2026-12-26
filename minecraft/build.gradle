@@ -1,5 +1,6 @@
 plugins {
     id 'java'
+    id 'com.gradleup.shadow' version '8.3.6' apply false
     id 'net.neoforged.moddev' version '2.0.+'
 }
 group = 'org.createvc'
@@ -31,8 +32,20 @@ repositories {
 // libdave's API and JNI implementation share packages. They must be one JPMS
 // module, not separate NeoForge Jar-in-Jar libraries. Do not relocate JNI names.
 configurations {
+    tinkBundle { transitive = false }
     daveBundle { transitive = false }
     opusBundle { transitive = false }
+}
+// GriefLogger exports com.google.protobuf. Isolate Tink's copy and its references
+// in one JPMS module instead of exporting the same package from two modules.
+def privateTink = tasks.register('privateTink', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    configurations = [project.configurations.tinkBundle]
+    archiveFileName = 'svcvc-tink-1.18.0.jar'
+    destinationDirectory = layout.buildDirectory.dir('generated/tink')
+    relocate 'com.google.protobuf', 'org.createvc.internal.protobuf'
+    manifest.attributes('Automatic-Module-Name': 'org.createvc.tink', 'FMLModType': 'LIBRARY')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
 }
 def mergedDave = tasks.register('mergedDave', Jar) {
     archiveFileName = 'svcvc-libdave-0.2.0.jar'
@@ -103,10 +116,11 @@ dependencies {
             'net.sf.trove4j:core:3.1.0',
             'com.fasterxml.jackson.core:jackson-core:2.22.2',
             'com.fasterxml.jackson.core:jackson-databind:2.22.2',
-            'com.fasterxml.jackson.core:jackson-annotations:2.22',
-            'com.google.crypto.tink:tink:1.18.0',
-            'com.google.protobuf:protobuf-java:4.28.2'
+            'com.fasterxml.jackson.core:jackson-annotations:2.22'
     ].each { coordinate -> jarJar(coordinate) { transitive = false } }
+    tinkBundle 'com.google.crypto.tink:tink:1.18.0'
+    tinkBundle 'com.google.protobuf:protobuf-java:4.28.2'
+    jarJar files(privateTink)
 }
 dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
@@ -181,7 +195,7 @@ tasks.register('verifyBundledDave') {
                     'com/fasterxml/jackson/databind/ObjectMapper.class',
                     'com/fasterxml/jackson/annotation/JsonProperty.class',
                     'com/google/crypto/tink/subtle/XChaCha20Poly1305.class',
-                    'com/google/protobuf/MessageLite.class',
+                    'org/createvc/internal/protobuf/MessageLite.class',
                     'natives/linux-x86-64/libdave-jvm.so',
                     'natives/win-x86-64/dave-jvm.dll',
                     'natives/darwin/libdave-jvm.dylib',
