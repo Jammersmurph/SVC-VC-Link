@@ -47,9 +47,9 @@ final class FluxerCommands {
                 return 1;
             } catch (IOException | RuntimeException e) { return failure(source); }
         }));
-        cmd.then(Commands.literal("invite").then(Commands.argument("slot",IntegerArgumentType.integer(1,30))
+        cmd.then(Commands.literal("invite").then(Commands.argument("slot",IntegerArgumentType.integer(1))
                 .executes(c -> lookup(c.getSource(),IntegerArgumentType.getInteger(c,"slot"),null))));
-        cmd.then(Commands.literal("remove").then(Commands.argument("slot",IntegerArgumentType.integer(1,30))
+        cmd.then(Commands.literal("remove").then(Commands.argument("slot",IntegerArgumentType.integer(1))
                 .executes(c -> {
                     try {
                         var cfg = FluxerConfig.remove(path,IntegerArgumentType.getInteger(c,"slot"));
@@ -66,8 +66,8 @@ final class FluxerCommands {
             if (slot > cfg.botTokens.size()) return error(source,"No Fluxer bot in that slot.");
             String token = slot == 0 ? supplied : cfg.botTokens.get(slot - 1);
             if (slot == 0) say(source,BotProfiles.NOTICE);
-            if (slot == 0 && (cfg.botTokens.contains(token) || cfg.botTokens.size() >= 30))
-                return error(source,"Duplicate Fluxer token or full bot pool.");
+            if (slot == 0 && cfg.botTokens.contains(token))
+                return error(source,"Duplicate Fluxer token.");
             say(source,"Validating with Fluxer; token hidden.");
             Thread.startVirtualThread(() -> {
                 try {

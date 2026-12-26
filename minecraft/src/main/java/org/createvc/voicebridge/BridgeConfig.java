@@ -8,13 +8,16 @@ import java.nio.file.attribute.PosixFilePermissions;
 /** Local only. Never register this file as a client-synced NeoForge config. */
 final class BridgeConfig {
     static final String FILE = "svcvclink.json";
+    static final int DEFAULT_MAX_IDENTITIES = 30;
+    static final String CAPACITY_NOTE = "Leave maxIdentities at " + DEFAULT_MAX_IDENTITIES
+            + " unless you run a large server with a large community. Each active bot uses a separate connection.";
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private static volatile Settings current = new Settings();
 
     static class Settings {
         boolean messages = true, actionBar = true, groupList = true;
         transient boolean enabled;
-        transient int maxIdentities = 30;
+        transient int maxIdentities = DEFAULT_MAX_IDENTITIES;
     }
 
     static Settings settings() { return current; }
@@ -46,10 +49,7 @@ final class BridgeConfig {
                     String value = pair[1].strip();
                     switch (pair[0].strip()) {
                         case "enabled" -> discord.addProperty("enabled", flag(value));
-                        case "maxIdentities" -> {
-                            if (!value.matches("[1-9]|[12][0-9]|30")) throw new IOException("Invalid legacy capacity");
-                            discord.addProperty("maxIdentities",Integer.parseInt(value));
-                        }
+                        case "maxIdentities" -> discord.addProperty("maxIdentities", positiveCapacity(value));
                         case "discordPresenceMessages" -> presence.messages = flag(value);
                         case "discordPresenceActionBar" -> presence.actionBar = flag(value);
                         case "discordPresenceGroupList" -> presence.groupList = flag(value);
@@ -79,6 +79,31 @@ final class BridgeConfig {
     private static boolean flag(String value) throws IOException {
         if (!value.equals("true") && !value.equals("false")) throw new IOException("Invalid legacy switch");
         return Boolean.parseBoolean(value);
+    }
+
+    // Gson's tree adapter can silently narrow fractional or oversized numbers to int.
+    static void validateCapacity(JsonObject section) throws IOException {
+        if (!section.has("maxIdentities")) return;
+        var value = section.get("maxIdentities");
+        if (!value.isJsonPrimitive()) throw new IOException("Invalid maxIdentities");
+        positiveCapacity(value.getAsString());
+    }
+
+    private static int positiveCapacity(String value) throws IOException {
+        try {
+            int count = Integer.parseInt(value);
+            if (count > 0) return count;
+        } catch (NumberFormatException ignored) {}
+        throw new IOException("maxIdentities must be a positive integer");
+    }
+
+    private static boolean addCapacityNote(JsonObject section) {
+        if (section.has("_comment") && section.has("maxIdentities")) return false;
+        if (!section.has("_comment")) section.addProperty("_comment", CAPACITY_NOTE);
+        var limit = section.remove("maxIdentities");
+        if (limit == null) section.addProperty("maxIdentities", DEFAULT_MAX_IDENTITIES);
+        else section.add("maxIdentities", limit);
+        return true;
     }
 
     static synchronized void update(Path path, String key, Object section) throws IOException {
@@ -117,7 +142,9 @@ final class BridgeConfig {
         var discord = DiscordTokenConfig.decode(root.getAsJsonObject("discord"));
         next.enabled = discord.enabled;
         next.maxIdentities = discord.maxIdentities;
-        if (key != null) write(path,root);
+        boolean updated = addCapacityNote(root.getAsJsonObject("discord"));
+        updated |= addCapacityNote(root.getAsJsonObject("fluxer"));
+        if (key != null || updated) write(path,root);
         current = next;
     }
 }

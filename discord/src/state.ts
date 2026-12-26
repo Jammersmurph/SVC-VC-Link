@@ -40,7 +40,6 @@ export class BridgeState {
           if (members.has(member.player.uuid)) throw new Error("Player appears in multiple groups");
           members.set(member.player.uuid, member);
         }
-        if (members.size > 30) throw new Error("30-player limit exceeded");
         this.groups = groups;
         this.members = members;
         break;
@@ -56,7 +55,6 @@ export class BridgeState {
         break;
       case "member.upsert":
         if (!this.groups.has(message.groupId)) throw new Error("Member references missing group");
-        if (!this.members.has(message.player.uuid) && this.members.size >= 30) throw new Error("30-player limit exceeded");
         this.members.set(message.player.uuid, { groupId: message.groupId, player: message.player });
         break;
       case "member.remove":

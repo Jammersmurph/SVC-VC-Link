@@ -33,8 +33,10 @@ class IdentityPoolTest {
     }
 
     @Test
-    void capacityIsBoundedToThirty() {
-        assertThrows(IllegalArgumentException.class, () -> new IdentityPool(31));
+    void respectsConfiguredCapacityAboveThirty() {
+        var pool = new IdentityPool(64);
+        for (int i = 0; i < 64; i++) assertEquals(i, pool.assign(UUID.randomUUID()));
+        assertNull(pool.assign(UUID.randomUUID()));
         assertThrows(IllegalArgumentException.class, () -> new IdentityPool(0));
     }
 }

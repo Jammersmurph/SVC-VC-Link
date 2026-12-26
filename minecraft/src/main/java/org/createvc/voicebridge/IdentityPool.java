@@ -14,13 +14,14 @@ public final class IdentityPool {
     private final Map<UUID, Integer> assignments = new HashMap<>();
 
     public IdentityPool(int capacity) {
-        if (capacity < 1 || capacity > 30) throw new IllegalArgumentException("capacity must be 1–30");
+        if (capacity < 1) throw new IllegalArgumentException("capacity must be positive");
         this.capacity = capacity;
     }
 
     public synchronized Integer assign(UUID player) {
         Integer existing = assignments.get(player);
         if (existing != null) return existing;
+        if (assignments.size() >= capacity) return null;
         Set<Integer> occupied = new HashSet<>(assignments.values());
         for (int slot = 0; slot < capacity; slot++) {
             if (!occupied.contains(slot)) {

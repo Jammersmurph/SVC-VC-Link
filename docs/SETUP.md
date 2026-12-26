@@ -110,7 +110,6 @@ player's name; it does not change the bot's account username or avatar.
 For one bot, run:
 
 ```text
-/svcvc config maxBots 1
 /svcvc config enabled true
 /svcvc bot list
 /svcvc status
@@ -140,15 +139,16 @@ Human Discord participants do not each need a bot.
 | 1 bot | 1 player |
 | 4 bots | 4 players, across their groups |
 | 8 bots | 8 players, across their groups |
-| Up to 30 bots | Up to 30 players |
+| 40 bots, default limit | 30 players |
+| 40 bots, limit set to 40 | 40 players |
 
 To add capacity:
 
 **Command shortcut:** repeat bot creation, then run `svcvc bot add <token>` in
 the **Minecraft server console only**. It validates and saves the token, prints
 the new slot's invite, and reloads gateways. Approve the invite, or retrieve it
-in-game with `/svcvc bot invite <slot>`. Repeat for each additional bot, increase
-`/svcvc config maxBots <count>` as needed, then `/svcvc reload` after inviting.
+in-game with `/svcvc bot invite <slot>`. Repeat for each additional bot,
+then run `/svcvc reload` after inviting.
 Never enter tokens in player chat. Console/panel history may retain them;
 the private-file method below is safer.
 
@@ -158,10 +158,11 @@ the private-file method below is safer.
 3. Append each distinct token to `botTokens`, separated by commas. Preserve the
    existing IDs and `channelMappings`.
 4. Invite each bot with `/svcvc bot invite 2`, `/svcvc bot invite 3`, etc.
-5. Set the active capacity to match your pool, for example `/svcvc config maxBots 8`.
-6. Run `/svcvc reload`, then check `/svcvc bot list`.
+5. Run `/svcvc reload`, then check `/svcvc bot list`.
 
-The active pool is limited by both your token count and `maxBots`. Players beyond
+Leave `maxIdentities` at 30 unless you run a large server with a large community.
+Use `/svcvc config maxBots <count>` to change it. The active pool is limited by
+both your token count and `maxIdentities`. Players beyond
 that capacity wait for a free identity. Every bot in the active pool must be ready
 before auto-sync proceeds. More bots are optional; start small and expand as needed.
 
@@ -191,7 +192,7 @@ to list the humans in their own group's Discord call.
 | Auto-sync stopped after adding bots | Check **every active bot** has Server Members Intent enabled. `4014 DISALLOWED_INTENTS` means an intent is not permitted. Run `/svcvc reload` after fixing it. |
 | Bot does not become ready | Check its token, invite, and intent settings. Use `/svcvc bot list`; never share tokens when asking for help. |
 | No Discord channel appears | Check bridge enabled state, guild/category IDs, bot readiness, category permissions, and that a player has joined an SVC group. |
-| Some Minecraft players are not bridged | Add bot accounts or increase `maxBots`, up to 30. |
+| Some Minecraft players are not bridged | Check `/svcvc bot list` for inactive slots or missing bots. See [bot limits](BOT-POOL.md). |
 | Bot joins but does not use the player's name | Grant **Change Nickname**. |
 | Discord humans cannot see or join the channel | Check the parent category's role permissions. |
 | Voice does not work | First verify normal SVC works, then check Discord Connect/Speak permissions and `/svcvc status`. |

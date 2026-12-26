@@ -4,7 +4,7 @@ Use a Linux x86-64 Minecraft server, Java 21 and Simple Voice Chat. The universa
 
 ## Create → add → invite
 
-Create one bot application on your Fluxer instance for each simultaneous Minecraft speaker (1–30). Leave the OAuth2 code grant requirement off. Grant View Channel, Connect, Speak and Change Nickname. The first bot also needs Manage Channels and permission to edit permission overwrites (Manage Roles).
+Create one bot application on your Fluxer instance for each simultaneous Minecraft speaker. Leave the OAuth2 code grant requirement off. Grant View Channel, Connect, Speak and Change Nickname. The first bot also needs Manage Channels and permission to edit permission overwrites (Manage Roles).
 
 On a fresh install, set the destination **before adding tokens**. Use the server console without a leading slash. Skip the instance command for hosted Fluxer (`https://fluxer.com`) or if you already configured explicit endpoints. Setting the instance clears previous endpoint overrides, guild, category and staff roles; it requires a disabled provider with no tokens or owned channels.
 
@@ -21,13 +21,12 @@ Operators can retrieve the invite and activate the bridge in Minecraft:
 
 ```text
 /svcvc fluxer bot invite 1
-/svcvc fluxer config maxBots 1
 /svcvc fluxer config enabled true
 /svcvc fluxer bot list
 /svcvc fluxer status
 ```
 
-Increase `maxBots` to activate additional slots. If already enabled, run `/svcvc fluxer reload` after inviting. Removing a slot with `/svcvc fluxer bot remove 1` renumbers later slots and leaves the bot in the guild. Removing the last token disables Fluxer. These commands do not restart Discord.
+Leave `maxIdentities` at 30 unless you run a large server with a large community. `/svcvc fluxer config maxBots <count>` sets a positive active limit independently of Discord. If already enabled, run `/svcvc fluxer reload` after inviting. Removing a slot with `/svcvc fluxer bot remove 1` renumbers later slots and leaves the bot in the guild. Removing the last token disables Fluxer. These commands do not restart Discord.
 
 ## Private file setup
 

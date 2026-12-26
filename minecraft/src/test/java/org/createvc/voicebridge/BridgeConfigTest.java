@@ -10,6 +10,43 @@ import static org.junit.jupiter.api.Assertions.*;
 class BridgeConfigTest {
     @TempDir Path dir;
 
+    @Test void providerLimitsDefaultToThirtyAndCanBeRaisedIndependently() throws Exception {
+        var file = dir.resolve(BridgeConfig.FILE);
+        var root = BridgeConfig.read(file);
+        for (String provider : List.of("discord", "fluxer")) {
+            var section = root.getAsJsonObject(provider);
+            assertEquals(30, section.get("maxIdentities").getAsInt());
+            assertTrue(section.get("_comment").getAsString().contains("large community"));
+        }
+        BridgeConfig.configure(file, "maxIdentities", 64);
+        assertEquals(64, BridgeConfig.settings().maxIdentities);
+        assertEquals(30, FluxerConfig.load(file).maxIdentities);
+        FluxerConfig.edit(file, cfg -> cfg.maxIdentities = 48);
+        assertEquals(48, FluxerConfig.load(file).maxIdentities);
+        assertEquals(64, DiscordTokenConfig.load(file).maxIdentities);
+        var saved = Files.readString(file);
+        for (Number invalid : List.of(0, -1, 1.5, 4294967297L)) {
+            assertThrows(IOException.class, () -> BridgeConfig.configure(file, "maxIdentities", invalid));
+        }
+        assertEquals(saved, Files.readString(file));
+    }
+
+    @Test void upgradeAddsAdviceWithoutResettingExistingLimitsOrTokens() throws Exception {
+        var file = dir.resolve(BridgeConfig.FILE);
+        Files.writeString(file, """
+                {"discord":{"maxIdentities":8,"botTokens":["first"]},
+                 "fluxer":{"botTokens":["second"]}}
+                """);
+        BridgeConfig.configure(file, null, null);
+        var root = BridgeConfig.read(file);
+        assertEquals(8, DiscordTokenConfig.load(file).maxIdentities);
+        assertEquals(30, FluxerConfig.load(file).maxIdentities);
+        assertEquals(List.of("first"), DiscordTokenConfig.load(file).botTokens);
+        assertEquals(List.of("second"), FluxerConfig.load(file).botTokens);
+        for (String provider : List.of("discord", "fluxer"))
+            assertTrue(root.getAsJsonObject(provider).has("_comment"));
+    }
+
     @Test void importsOnceAndPreservesBothProvidersDuringEdits() throws Exception {
         var file = dir.resolve(BridgeConfig.FILE);
         Path old = dir.resolve("svcdvclink-discord.json");

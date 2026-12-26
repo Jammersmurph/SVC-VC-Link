@@ -54,7 +54,7 @@ public final class BotCommands {
                                             sendInvite(source, slot, application, DiscordTokenConfig.load().guildId);
                                             applyChanges(source, reload);
                                         } catch (IOException exception) {
-                                            source.sendFailure(Component.literal("Unable to save bot: check for a duplicate token, full pool, or configuration/file errors."));
+                                            source.sendFailure(Component.literal("Unable to save bot: check for a duplicate token or configuration/file errors."));
                                         }
                                     }));
                                     return 1;
@@ -65,10 +65,11 @@ public final class BotCommands {
                         var data = DiscordTokenConfig.load();
                         var ids = readyIds.get();
                         source.sendSuccess(() -> Component.literal("Configured bots: " + data.botTokens.size()
-                                + ". Slots are one-based; removing a bot renumbers later slots."), false);
+                                + "; max active: " + data.maxIdentities + ". Slots are one-based; removing a bot renumbers later slots."), false);
                         for (int i = 0; i < data.botTokens.size(); i++) {
                             int slot = i + 1;
-                            String status = i < ids.size() && !ids.get(i).isBlank() ? "READY (bot " + ids.get(i) + ")" : "not ready/active";
+                            String status = !data.enabled || i >= data.maxIdentities ? "inactive"
+                                    : i < ids.size() && !ids.get(i).isBlank() ? "READY (bot " + ids.get(i) + ")" : "not ready";
                             source.sendSuccess(() -> Component.literal("Slot " + slot + ": " + status
                                     + "; [Get invite]").withStyle(style -> style.withClickEvent(
                                             new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/svcvc bot invite " + slot))), false);
@@ -76,7 +77,7 @@ public final class BotCommands {
                         return 1;
                     } catch (IOException exception) { return configFailure(source); }
                 }))
-                .then(Commands.literal("invite").then(Commands.argument("slot", IntegerArgumentType.integer(1, 30))
+                .then(Commands.literal("invite").then(Commands.argument("slot", IntegerArgumentType.integer(1))
                         .executes(context -> {
                             var source = context.getSource();
                             int slot = IntegerArgumentType.getInteger(context, "slot");
@@ -93,7 +94,7 @@ public final class BotCommands {
                                 return 1;
                             } catch (IOException exception) { return configFailure(source); }
                         })))
-                .then(Commands.literal("remove").then(Commands.argument("slot", IntegerArgumentType.integer(1, 30))
+                .then(Commands.literal("remove").then(Commands.argument("slot", IntegerArgumentType.integer(1))
                         .executes(context -> {
                             var source = context.getSource();
                             int slot = IntegerArgumentType.getInteger(context, "slot");

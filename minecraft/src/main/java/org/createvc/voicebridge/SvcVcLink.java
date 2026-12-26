@@ -456,8 +456,10 @@ public final class SvcVcLink {
     }
 
     private synchronized GroupIdentityCoordinator.Snapshot identitySnapshot() {
-        if (identities == null) identities = new GroupIdentityCoordinator(BridgeConfig.settings().maxIdentities);
-        GroupIdentityCoordinator.Snapshot snapshot = identities.reconcile(VoicechatIntegration.snapshot());
+        var members = VoicechatIntegration.snapshot();
+        if (identities == null) return new GroupIdentityCoordinator.Snapshot(
+                java.util.List.of(), members.size(), new java.util.HashSet<>(members.values()).size());
+        GroupIdentityCoordinator.Snapshot snapshot = identities.reconcile(members);
         java.util.Map<java.util.UUID, Integer> slots = new java.util.HashMap<>();
         for (GroupIdentityCoordinator.Assignment assignment : snapshot.assignments()) {
             slots.put(assignment.playerId(), assignment.slot());
@@ -498,6 +500,8 @@ public final class SvcVcLink {
             updateVirtualMembers(runningServer, java.util.Map.of());
             clearPresenceBars(runningServer);
         }
+        identities = null;
+        audioSlots = java.util.Map.of();
         if (!BridgeConfig.settings().enabled) {
             if (bots != null) { bots.close(); bots = null; }
             activeGuildId = "";
@@ -508,12 +512,12 @@ public final class SvcVcLink {
         rememberMappedChannels(data);
         lastSyncFingerprint = "";
         channelPlanner.clear();
-        if (identities != null) identities.clear();
-        identities = new GroupIdentityCoordinator(BridgeConfig.settings().maxIdentities);
         if (data.botTokens.isEmpty()) {
             System.out.println("[SVC-VC Link] No Discord bot tokens configured.");
             return true;
         }
+        int capacity = Math.min(data.botTokens.size(), BridgeConfig.settings().maxIdentities);
+        identities = new GroupIdentityCoordinator(capacity);
         activeGuildId = data.guildId;
         bots = new DiscordBotManager();
         bots.setVoiceStateChangeListener(guildId -> {
@@ -521,7 +525,7 @@ public final class SvcVcLink {
             discordVoiceRevision.incrementAndGet();
             scheduleAutomaticSync();
         });
-        bots.start(data.botTokens, BridgeConfig.settings().maxIdentities, data.guildId).whenComplete((count, error) -> {
+        bots.start(data.botTokens, capacity, data.guildId).whenComplete((count, error) -> {
             if (error != null) System.err.println("[SVC-VC Link] Discord gateway startup failed.");
             else {
                 System.out.println("[SVC-VC Link] Initialized " + count

@@ -48,7 +48,7 @@ public final class DiscordBotManager implements AutoCloseable {
      * A failure does not print the credential or abort startup of other bots.
      */
     public CompletableFuture<Integer> start(List<String> tokens, int maxBots, String guildId) {
-        if (maxBots < 1 || maxBots > 30) throw new IllegalArgumentException("maxBots must be 1–30");
+        if (maxBots < 1) throw new IllegalArgumentException("maxBots must be positive");
         List<String> selected = List.copyOf(tokens.subList(0, Math.min(tokens.size(), maxBots)));
         return CompletableFuture.supplyAsync(() -> {
             // Fail before gateway login if the packaged JNI library cannot load.

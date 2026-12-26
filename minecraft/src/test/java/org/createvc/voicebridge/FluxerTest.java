@@ -40,11 +40,22 @@ class FluxerTest {
         FluxerConfig.edit(path,c -> c.enabled = true);
         String saved = java.nio.file.Files.readString(path);
         assertThrows(java.io.IOException.class, () -> FluxerConfig.add(path,cfg,"one"));
-        assertThrows(java.io.IOException.class, () -> FluxerConfig.edit(path,c -> c.maxIdentities = 31));
+        assertThrows(java.io.IOException.class, () -> FluxerConfig.edit(path,c -> c.maxIdentities = 0));
         assertEquals(saved,java.nio.file.Files.readString(path));
         assertEquals(List.of("two"),FluxerConfig.remove(path,1).botTokens);
         assertFalse(FluxerConfig.remove(path,1).enabled);
         assertEquals(List.of("discord"),DiscordTokenConfig.load(path).botTokens);
+    }
+
+    @Test void storedFluxerSlotsCanExceedActiveLimit(@TempDir Path dir) throws Exception {
+        var path = dir.resolve(BridgeConfig.FILE);
+        var cfg = FluxerConfig.edit(path, c -> c.botTokens = java.util.stream.IntStream.range(0, 31)
+                .mapToObj(i -> "test-" + i).toList());
+        assertEquals(32, FluxerConfig.add(path, cfg, "extra"));
+        assertEquals(30, FluxerConfig.load(path).maxIdentities);
+        FluxerConfig.edit(path, c -> c.maxIdentities = 32);
+        assertEquals(32, FluxerConfig.load(path).maxIdentities);
+        assertEquals("extra", FluxerConfig.remove(path, 31).botTokens.getLast());
     }
 
     @Test void discoveryAndCustomPaths() {

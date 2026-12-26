@@ -6,11 +6,11 @@ export type Lease = { slotId: string; player: PlayerIdentity };
 export class IdentityPool {
   private readonly slots: BotSlot[];
   private readonly leases = new Map<string, Lease>();
-  constructor(slots: BotSlot[]) {
-    if (slots.length > 30) throw new Error("Maximum 30 bot slots");
+  constructor(slots: BotSlot[], maxIdentities = 30) {
+    if (!Number.isSafeInteger(maxIdentities) || maxIdentities < 1) throw new Error("Expected a positive bot capacity");
     if (new Set(slots.map(s => s.id)).size !== slots.length) throw new Error("Duplicate slot ID");
     if (slots.some(s => !s.id || !s.token)) throw new Error("Invalid slot configuration");
-    this.slots = slots.map(s => ({ ...s }));
+    this.slots = slots.slice(0, maxIdentities).map(s => ({ ...s }));
   }
   assign(player: PlayerIdentity): Lease | null {
     const current = this.leases.get(player.uuid);
@@ -45,7 +45,7 @@ export class IdentityPool {
 export function loadBotSlots(envValue: string | undefined): BotSlot[] {
   if (!envValue?.trim()) return [];
   const tokens = envValue.split(",").map(s => s.trim());
-  if (tokens.length > 30 || tokens.some(s => !s)) throw new Error("Expected 1–30 nonempty comma-separated bot tokens");
+  if (tokens.some(s => !s)) throw new Error("Expected nonempty comma-separated bot tokens");
   if (new Set(tokens).size !== tokens.length) throw new Error("Duplicate bot token");
   return tokens.map((token, i) => ({ id: `bot-${String(i + 1).padStart(2, "0")}`, token }));
 }

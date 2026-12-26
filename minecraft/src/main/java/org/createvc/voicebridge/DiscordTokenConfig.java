@@ -26,7 +26,8 @@ public final class DiscordTokenConfig {
 
     public static final class Data {
         public boolean enabled;
-        public int maxIdentities = 30;
+        String _comment = BridgeConfig.CAPACITY_NOTE;
+        public int maxIdentities = BridgeConfig.DEFAULT_MAX_IDENTITIES;
         public String guildId = "";
         /** Discord category snowflake under which SVC group voice channels are created. */
         public String categoryId = "";
@@ -57,13 +58,14 @@ public final class DiscordTokenConfig {
     }
 
     static Data decode(com.google.gson.JsonObject section) throws IOException {
+        BridgeConfig.validateCapacity(section);
         Data data;
         try {
             data = GSON.fromJson(section, Data.class);
         } catch (JsonParseException exception) {
             throw new IOException("Invalid Discord token config JSON (contents hidden)", exception);
         }
-        if (data == null || data.maxIdentities < 1 || data.maxIdentities > 30 || data.botTokens == null || data.guildId == null || data.categoryId == null || data.channelMappings == null) {
+        if (data == null || data.botTokens == null || data.guildId == null || data.categoryId == null || data.channelMappings == null) {
             throw new IOException("Discord token config must contain guildId and botTokens");
         }
         if (!data.guildId.isBlank() && !data.guildId.matches("[0-9]{17,20}")) {
@@ -126,7 +128,6 @@ public final class DiscordTokenConfig {
         }
         Data data = load(target);
         if (data.botTokens.contains(token)) throw new IOException("This token is already configured.");
-        if (data.botTokens.size() >= 30) throw new IOException("The bot pool is full (30 tokens).");
         List<String> tokens = new ArrayList<>(data.botTokens);
         tokens.add(token);
         data.botTokens = List.copyOf(tokens);

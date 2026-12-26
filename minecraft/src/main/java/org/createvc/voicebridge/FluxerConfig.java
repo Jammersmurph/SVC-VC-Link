@@ -10,7 +10,8 @@ import java.util.*;
 final class FluxerConfig {
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     boolean enabled;
-    int maxIdentities = 30;
+    String _comment = BridgeConfig.CAPACITY_NOTE;
+    int maxIdentities = BridgeConfig.DEFAULT_MAX_IDENTITIES;
     String instance = "https://fluxer.com";
     String apiUrl = "", gatewayUrl = "";
     String guildId = "", categoryId = "";
@@ -52,9 +53,9 @@ final class FluxerConfig {
     }
 
     static FluxerConfig decode(JsonObject section) throws IOException {
+        BridgeConfig.validateCapacity(section);
         var config = JSON.fromJson(section, FluxerConfig.class);
-        if (config == null || config.maxIdentities < 1 || config.maxIdentities > 30
-                || config.botTokens == null || config.botTokens.size() > 30 || config.channelMappings == null
+        if (config == null || config.botTokens == null || config.channelMappings == null
                 || config.botTokens.stream().anyMatch(t -> !validToken(t))
                 || new HashSet<>(config.botTokens).size() != config.botTokens.size())
             throw new IOException("Invalid Fluxer bot pool");

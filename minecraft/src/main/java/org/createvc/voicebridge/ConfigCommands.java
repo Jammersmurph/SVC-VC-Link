@@ -16,7 +16,7 @@ public final class ConfigCommands {
     public static LiteralArgumentBuilder<CommandSourceStack> create(BooleanSupplier reload, Runnable sync) {
         var command = Commands.literal("config").executes(context -> {
             context.getSource().sendSuccess(() -> Component.literal(
-                    "Config: /svcvc config show | guild <id> | category <id> | enabled <true|false> | maxBots <1–30> "
+                    "Config: /svcvc config show | guild <id> | category <id> | enabled <true|false> | maxBots <count> "
                             + "| privateRoles <list|add|remove|clear> | presenceMessages <true|false> | presenceActionBar <true|false> | presenceGroupList <true|false>. "
                             + "Disable the bridge before changing destinations. Tokens are never shown."), false);
             return 1;
@@ -90,7 +90,7 @@ public final class ConfigCommands {
                             + (applied ? "Gateway update requested." : "Gateway update failed; check logs.")), false);
                     return applied ? 1 : 0;
                 })));
-        command.then(Commands.literal("maxBots").then(Commands.argument("count", IntegerArgumentType.integer(1, 30))
+        command.then(Commands.literal("maxBots").then(Commands.argument("count", IntegerArgumentType.integer(1))
                 .executes(context -> {
                     var source = context.getSource();
                     int value = IntegerArgumentType.getInteger(context, "count");

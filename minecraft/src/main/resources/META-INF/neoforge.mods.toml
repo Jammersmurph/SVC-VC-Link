@@ -4,7 +4,7 @@ license="PolyForm Shield License 1.0.0"
 
 [[mods]]
 modId="svcvclink"
-version="0.2.1"
+version="0.2.2"
 displayName="SVC-VC Link"
 displayURL="https://jammersmurph.github.io/svc-vc/"
 logoFile="svcvc.png"

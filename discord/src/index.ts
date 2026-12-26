@@ -15,7 +15,8 @@ const server = createServer((_req, res) => { res.writeHead(404).end(); });
 const wss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 let active: WebSocket | undefined;
 const state = new BridgeState();
-const identities = new IdentityPool(loadBotSlots(process.env.DISCORD_BOT_TOKENS));
+const identities = new IdentityPool(loadBotSlots(process.env.DISCORD_BOT_TOKENS),
+  process.env.DISCORD_MAX_IDENTITIES === undefined ? undefined : Number(process.env.DISCORD_MAX_IDENTITIES));
 function reconcileIdentities(): void {
   const members = state.view().members;
   const leases = identities.reconcile(members.map(m => ({ uuid: m.player.uuid, username: m.player.name })));
