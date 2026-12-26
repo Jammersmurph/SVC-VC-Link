@@ -1,6 +1,6 @@
-# Fluxer development preview
+# Fluxer setup
 
-Use a Linux x86-64 Minecraft server, Java 21 and Simple Voice Chat. The development JAR bundles the LiveKit client. No player-side changes or separate bridge service are needed. Fluxer may advertise its LiveKit endpoint as HTTPS or WSS. The mod connects over WSS and preserves reverse-proxy paths such as `/livekit`. Peer-to-peer rooms are unsupported.
+Use a Linux x86-64 Minecraft server, Java 21 and Simple Voice Chat. The universal JAR bundles the LiveKit client. No player-side changes or separate bridge service are needed. Fluxer may advertise its LiveKit endpoint as HTTPS or WSS. The mod connects over WSS and preserves reverse-proxy paths such as `/livekit`. Peer-to-peer rooms are unsupported.
 
 ## Create → add → invite
 
@@ -55,4 +55,4 @@ Protected groups deny everyone view/connect and grant access to bridge bots and 
 
 Preserve generated `owner` and `channelMappings` fields on edits. Let managed channels empty and be removed before changing destinations. Keep this file out of source control and screenshots.
 
-Building the Linux artifact requires GCC, Go 1.26.8 or later, Java 21 and Gradle 8.10.2. Run `gradle build` from `minecraft/`.
+Building the Linux artifact requires GCC, Go 1.26.8 or later, Java 21 and Gradle 8.10.2. Follow the [universal build steps](TESTING.md).

@@ -97,7 +97,7 @@ final class FluxerBridge implements AutoCloseable {
     private JsonObject sendRequest(int slot, String method, String resource, JsonObject body) throws IOException, InterruptedException {
         boolean discovery = endpoints == null;
         var builder = HttpRequest.newBuilder(URI.create((discovery ? config.instance : endpoints.api()) + resource))
-                .timeout(Duration.ofSeconds(15)).header("User-Agent", "SVC-VC Link/0.1 (Fluxer bot)");
+                .timeout(Duration.ofSeconds(15)).header("User-Agent", "SVC-VC Link/0.2.0 (Fluxer bot)");
         if (!discovery) builder.header("Authorization", "Bot " + config.botTokens.get(slot));
         if (body != null) builder.header("Content-Type", "application/json");
         var response = http.send(builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()

@@ -1,6 +1,6 @@
 # SVC-VC Link — Discord setup
 
-For development builds. See [Fluxer setup](FLUXER.md), [unified configuration](CONFIG.md), or [stable 0.1.0 instructions](https://github.com/Jammersmurph/SVC-VC-Link/blob/67b1639/docs/SETUP.md).
+For version 0.2.0. See [Fluxer setup](FLUXER.md), [unified configuration](CONFIG.md), or [historical 0.1.0 instructions](https://github.com/Jammersmurph/SVC-VC-Link/blob/67b1639/docs/SETUP.md).
 
 Connect your Minecraft Simple Voice Chat groups to Discord voice channels.
 Speak in either game or Discord, see Discord participants in the normal SVC
@@ -12,7 +12,7 @@ linking, companion client mod, separate service, or bot code to write.
 ## Before you start
 
 - Minecraft **1.21.1** and Java **21**, with either **NeoForge 21.1.x** or **Fabric Loader 0.16.14+** and [Fabric API](https://modrinth.com/mod/fabric-api).
-- Use the same universal preview JAR on either server. Install Simple Voice Chat for the chosen loader. Remove older bridge JARs before starting; keep the configuration files for migration.
+- Use the same universal JAR on either server. Install Simple Voice Chat for the chosen loader. Remove older bridge JARs before starting; keep the configuration files for migration.
 - Simple Voice Chat installed and working, including its UDP port configuration.
   The Discord bridge was tested with **SVC 2.6.27** and NeoForge **21.1.250** on Linux x86-64.
 - Permission to manage your Discord server and invite bots.
@@ -201,7 +201,7 @@ but automatic sync does not, check bot readiness first.
 
 ## Good to know
 
-### Private groups (development feature, after 0.1.0)
+### Private groups
 
 Password-protected Minecraft groups create private Discord channels. No password
 is copied to Discord: administrators and your configured staff roles can join.
@@ -218,7 +218,7 @@ Use `privateRoles remove <roleId>` to remove a role, or `privateRoles clear` to
 allow only administrators and bridge bots. Changes request a sync without a restart.
 Manage permissions through this list and the parent category: manual overrides
 on generated channels are replaced during synchronization. See the configuration
-reference below for details. This feature is not part of the published 0.1.0 JAR yet.
+reference below for details.
 
 ### Other notes
 

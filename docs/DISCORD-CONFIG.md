@@ -24,7 +24,7 @@ The server mod creates `config/svcvclink.json` on first startup on both loaders.
 - `guildId`: Discord server where the bridge operates.
 - `categoryId`: category in that server where SVC group voice channels are created.
 - `botTokens`: bot account token pool. The current active identity capacity is controlled separately by the mod's `maxIdentities` setting (maximum 30).
-- `privateGroupRoleIds`: staff roles allowed to see, join and speak in channels for password-protected SVC groups (up to 30 roles; development feature after 0.1.0).
+- `privateGroupRoleIds`: staff roles allowed to see, join and speak in channels for password-protected SVC groups (up to 30 roles).
 - `channelMappings`: internal ownership state maintained by the mod. Do not edit it manually; it records which generated Discord channel belongs to each SVC group so cleanup is safe.
 
 You do **not** configure player UUIDs, Discord member IDs, or channel member lists. The mod derives active players and their SVC groups from live Simple Voice Chat events, leases bot identities to those players, and derives each generated channel's bot permissions from those current assignments. Unprotected groups use the configured category's human permissions; protected groups use the staff-only policy below. Group join, leave, disconnect, and voice-server-stop events automatically trigger reconciliation. There is no `playerLinks` or `channelMembers` configuration.
@@ -82,7 +82,7 @@ pool changes take effect without a Minecraft restart.
 6. Copy the server ID and category ID with Discord Developer Mode enabled into the JSON configuration.
 7. Run `/svcvc config enabled true` to save the enabled setting and start the bridge.
 
-## Password-protected groups → private channels (development, after 0.1.0)
+## Password-protected groups → private channels
 
 The mod reads only SVC's `hasPassword()` flag. It never reads, copies, stores, or
 checks the password itself, and does not implement a Discord password system.
