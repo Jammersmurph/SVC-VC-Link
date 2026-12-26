@@ -35,6 +35,10 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.10.2'
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: minecraft/fluxvoice/go.mod
+          cache-dependency-path: minecraft/fluxvoice/go.sum
       - run: gradle build --no-daemon
       - name: Upload test-server mod JAR
         uses: actions/upload-artifact@v4

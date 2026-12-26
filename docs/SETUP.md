@@ -141,6 +141,14 @@ Human Discord participants do not each need a bot.
 
 To add capacity:
 
+**Command shortcut:** repeat bot creation, then run `svcdvc bot add <token>` in
+the **Minecraft server console only**. It validates and saves the token, prints
+the new slot's invite, and reloads gateways. Approve the invite, or retrieve it
+in-game with `/svcdvc bot invite <slot>`. Repeat for each additional bot, increase
+`/svcdvc config maxBots <count>` as needed, then `/svcdvc reload` after inviting.
+Never enter tokens in player chat. Console/panel history may retain them;
+the private-file method below is safer.
+
 1. Repeat step 2 for each new application. Names like **SVC Link 2**, **SVC Link 3**,
    and so on make the pool easier to manage.
 2. Enable **Server Members Intent on every new bot**.
@@ -190,10 +198,32 @@ but automatic sync does not, check bot readiness first.
 
 ## Good to know
 
+### Private groups (development feature, after 0.1.0)
+
+Password-protected Minecraft groups create private Discord channels. No password
+is copied to Discord: administrators and your configured staff roles can join.
+Unprotected groups continue to use the parent category's permissions.
+
+Copy a staff role's ID using Discord Developer Mode, then run:
+
+```text
+/svcdvc config privateRoles add 123456789012345678
+/svcdvc config privateRoles list
+```
+
+Use `privateRoles remove <roleId>` to remove a role, or `privateRoles clear` to
+allow only administrators and bridge bots. Changes request a sync without a restart.
+Manage permissions through this list and the parent category: manual overrides
+on generated channels are replaced during synchronization. See the configuration
+reference below for details. This feature is not part of the published 0.1.0 JAR yet.
+
+### Other notes
+
 - Default Minecraft heads are used for Discord entries; custom avatars are not implemented.
 - Groups stay open while human Discord participants remain. Bots alone do not keep them open.
 - Retention is session-only: non-persistent SVC groups are not recreated after a server restart.
-- SVC group passwords are not copied to Discord. Control Discord access through category permissions.
+- SVC group passwords are not copied to Discord. Public groups use category permissions;
+  private groups use the configured staff-role list in builds supporting the feature.
 - Administrative commands require operator permission level 3. In the server console,
   omit the leading `/`.
 

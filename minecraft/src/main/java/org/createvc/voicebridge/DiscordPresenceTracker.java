@@ -6,13 +6,13 @@ import java.util.*;
 public final class DiscordPresenceTracker {
     public record Participant(String id, String name) {
         public Participant {
-            if (id == null || !id.matches("[0-9]{17,20}")) throw new IllegalArgumentException("Invalid Discord user ID");
+            if (id == null || !id.matches("[0-9]{17,20}|fluxer:[1-9][0-9]{0,18}")) throw new IllegalArgumentException("Invalid voice user ID");
             StringBuilder clean = new StringBuilder();
             if (name != null) name.codePoints()
                     .filter(c -> c != '\u00a7' && !Character.isISOControl(c) && Character.getType(c) != Character.FORMAT)
                     .limit(32).forEach(clean::appendCodePoint);
             name = clean.toString().strip();
-            if (name.isEmpty()) name = "Discord user";
+            if (name.isEmpty()) name = id.startsWith("fluxer:") ? "Fluxer user" : "Discord user";
         }
     }
 

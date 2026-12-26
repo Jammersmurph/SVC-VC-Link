@@ -12,6 +12,7 @@ The NeoForge mod creates `config/svcdvclink-discord.json` on first startup.
     "FIRST_BOT_TOKEN",
     "SECOND_BOT_TOKEN"
   ],
+  "privateGroupRoleIds": [],
   "channelMappings": {}
 }
 ```
@@ -21,9 +22,10 @@ The NeoForge mod creates `config/svcdvclink-discord.json` on first startup.
 - `guildId`: Discord server where the bridge operates.
 - `categoryId`: category in that server where SVC group voice channels are created.
 - `botTokens`: bot account token pool. The current active identity capacity is controlled separately by the mod's `maxIdentities` setting (maximum 30).
+- `privateGroupRoleIds`: staff roles allowed to see, join and speak in channels for password-protected SVC groups (up to 30 roles; development feature after 0.1.0).
 - `channelMappings`: internal ownership state maintained by the mod. Do not edit it manually; it records which generated Discord channel belongs to each SVC group so cleanup is safe.
 
-You do **not** configure player UUIDs, Discord member IDs, or channel member lists. The mod derives active players and their SVC groups from live Simple Voice Chat events, leases bot identities to those players, and derives each generated channel's bot permissions from those current assignments. Human Discord access inherits from the configured category; this lets actual Discord users join while the bridge bots represent Minecraft players. Group join, leave, disconnect, and voice-server-stop events automatically trigger reconciliation. There is no `playerLinks` or `channelMembers` configuration.
+You do **not** configure player UUIDs, Discord member IDs, or channel member lists. The mod derives active players and their SVC groups from live Simple Voice Chat events, leases bot identities to those players, and derives each generated channel's bot permissions from those current assignments. Unprotected groups use the configured category's human permissions; protected groups use the staff-only policy below. Group join, leave, disconnect, and voice-server-stop events automatically trigger reconciliation. There is no `playerLinks` or `channelMembers` configuration.
 
 The mod attempts owner-only file permissions on POSIX systems. Never commit this file, share real tokens, or put tokens in logs. After editing, run `/svcdvc reload` as an operator (permission level 3); a Minecraft restart is not required for token changes.
 
@@ -78,7 +80,48 @@ pool changes take effect without a Minecraft restart.
 6. Copy the server ID and category ID with Discord Developer Mode enabled into the JSON configuration.
 7. Run `/svcdvc config enabled true` to save the enabled setting and start the bridge.
 
-## Current experimental functionality
+## Password-protected groups → private channels (development, after 0.1.0)
+
+The mod reads only SVC's `hasPassword()` flag. It never reads, copies, stores, or
+checks the password itself, and does not implement a Discord password system.
+
+- **Unprotected group:** human permissions are copied from the parent category.
+- **Password-protected group:** `@everyone` is denied View Channel and Connect.
+  Only configured staff roles and bridge bots get explicit View/Connect/Speak access.
+  Discord administrators bypass channel restrictions as usual.
+- **No configured roles:** protected channels are administrators-and-bots only.
+
+Enable Discord Developer Mode, right-click a staff role in Server Settings → Roles,
+and copy its role ID. Operators (permission level 3) can configure access in-game:
+
+```text
+/svcdvc config privateRoles list
+/svcdvc config privateRoles add 123456789012345678
+/svcdvc config privateRoles remove 123456789012345678
+/svcdvc config privateRoles clear
+```
+
+Changes save immediately and request automatic channel reconciliation, without
+restarting Minecraft or reconnecting bot gateways. The bridge must be enabled
+and its active bots ready. Use `/svcdvc sync` to retry failed Discord operations.
+The role list also appears in `/svcdvc config show`.
+
+Alternatively, edit `privateGroupRoleIds` in the private JSON file and run
+`/svcdvc reload`. Old configuration files without this field default to an empty
+list. `@everyone`, malformed IDs, duplicates in the JSON, and lists over 30 roles
+are rejected. Missing/deleted Discord roles receive no access and produce a warning.
+Changing Discord guild clears staff role IDs because roles belong to one guild.
+
+The channel policy is applied in the original creation request, not after creating
+a public channel. Existing owned channels are reconciled too, including retained
+Discord-only groups. The mod replaces their permission overrides: manage human
+access through the parent category for public groups and this role list for private
+groups, **not manual overrides on generated channels**. Broad category role/member
+allows are not copied to private groups, since those could defeat an `@everyone` deny.
+Updates require Discord API success; check sync results before relying on a migration
+of existing channels. Removing access does not forcibly disconnect existing listeners.
+
+## Current functionality
 
 - JDA gateway sessions start from the token pool.
 - `/svcdvc status` reports gateway readiness and group/identity counts.

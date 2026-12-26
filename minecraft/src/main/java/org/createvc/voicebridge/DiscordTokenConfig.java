@@ -35,6 +35,8 @@ public final class DiscordTokenConfig {
         /** Discord category snowflake under which SVC group voice channels are created. */
         public String categoryId = "";
         public List<String> botTokens = new ArrayList<>();
+        /** Staff roles allowed into password-protected groups; administrators already bypass channel restrictions. */
+        public List<String> privateGroupRoleIds = new ArrayList<>();
         /** SVC group UUID -> Discord voice channel snowflake, persisted for cleanup/recovery. */
         public Map<String, String> channelMappings = new HashMap<>();
     }
@@ -92,6 +94,7 @@ public final class DiscordTokenConfig {
             cleaned.add(token);
         }
         data.botTokens = List.copyOf(cleaned);
+        data.privateGroupRoleIds = validatePrivateRoles(data.privateGroupRoleIds, data.guildId);
         Map<String, String> validChannels = new HashMap<>();
         Set<String> uniqueChannelIds = new HashSet<>();
         for (Map.Entry<String, String> entry : data.channelMappings.entrySet()) {
@@ -172,9 +175,40 @@ public final class DiscordTokenConfig {
             throw new IOException("Cannot change the destination while owned channel mappings remain. Clean up groups in the old destination first.");
         }
         if (field.equals("guild")) {
-            if (!data.guildId.equals(id)) data.categoryId = "";
+            if (!data.guildId.equals(id)) {
+                data.categoryId = "";
+                data.privateGroupRoleIds = List.of();
+            }
             data.guildId = id;
         } else data.categoryId = id;
+        save(target, data);
+    }
+
+    private static List<String> validatePrivateRoles(List<String> roles, String guildId) throws IOException {
+        if (roles == null || roles.size() > 30) throw new IOException("Use at most 30 private-group role IDs.");
+        Set<String> unique = new java.util.LinkedHashSet<>();
+        for (String id : roles) {
+            if (id == null || !id.matches("[0-9]{17,20}") || id.equals(guildId) || !unique.add(id)) {
+                throw new IOException("Private-group roles must be unique role IDs, not @everyone.");
+            }
+        }
+        return List.copyOf(unique);
+    }
+
+    public static synchronized void editPrivateRole(String operation, String roleId) throws IOException {
+        editPrivateRole(path(), operation, roleId);
+    }
+
+    static synchronized void editPrivateRole(Path target, String operation, String roleId) throws IOException {
+        Data data = load(target);
+        List<String> roles = new ArrayList<>(data.privateGroupRoleIds);
+        switch (operation) {
+            case "add" -> { if (!roles.contains(roleId)) roles.add(roleId); }
+            case "remove" -> roles.remove(roleId);
+            case "clear" -> roles.clear();
+            default -> throw new IOException("Unknown private-role operation.");
+        }
+        data.privateGroupRoleIds = validatePrivateRoles(roles, data.guildId);
         save(target, data);
     }
 

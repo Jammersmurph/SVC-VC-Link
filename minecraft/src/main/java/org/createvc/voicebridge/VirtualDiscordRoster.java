@@ -27,7 +27,8 @@ final class VirtualDiscordRoster {
             if (groupId != null) {
                 for (var person : participants.getOrDefault(groupId, List.of())) {
                     UUID id = memberId(groupId, person.id());
-                    if (!realPlayerIds.contains(id)) next.put(id, new Entry(id, groupId, "[Discord] " + person.name()));
+                    String label = person.id().startsWith("fluxer:") ? "[Fluxer] " : "[Discord] ";
+                    if (!realPlayerIds.contains(id)) next.put(id, new Entry(id, groupId, label + person.name()));
                 }
             }
             var previous = sent.getOrDefault(recipient, Map.of());

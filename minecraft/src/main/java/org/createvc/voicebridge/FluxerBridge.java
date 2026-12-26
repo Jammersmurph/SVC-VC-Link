@@ -1,0 +1,334 @@
+package org.createvc.voicebridge;
+
+import com.google.gson.*;
+import de.maxhenkel.voicechat.api.VoicechatServerApi;
+import de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel;
+import java.io.IOException;
+import java.net.URI;
+import java.net.http.*;
+import java.nio.ByteBuffer;
+import java.nio.file.Path;
+import java.time.Duration;
+import java.util.*;
+import java.util.concurrent.*;
+import static org.createvc.voicebridge.FluxerGateway.text;
+
+/** The control worker owns REST and assignments. Audio never waits on HTTP or gateway login. */
+final class FluxerBridge implements AutoCloseable {
+    private final Path path;
+    private final FluxerConfig config;
+    private final DiscordPresenceTracker presence;
+    volatile Map<UUID,String> playerNames = Map.of();
+    private final Map<Integer,String> originalNames = new HashMap<>(), appliedNames = new HashMap<>();
+    private final GroupIdentityCoordinator identities;
+    private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
+    private final ScheduledExecutorService control = executor("control"), timer = executor("heartbeat"), audio = executor("audio");
+    private final Map<String, String> occupants = new ConcurrentHashMap<>();
+    private final Map<String, Optional<DiscordPresenceTracker.Participant>> users = new HashMap<>();
+    private final Map<UUID, String> policies = new HashMap<>();
+    private final Map<UUID, StaticAudioChannel> streams = new HashMap<>();
+    private final List<FluxerGateway> bots = new CopyOnWriteArrayList<>();
+    private volatile Map<UUID, Route> routes = Map.of();
+    private volatile Map<UUID, List<DiscordPresenceTracker.Participant>> people = Map.of();
+    private volatile boolean closed, haveSnapshot;
+    private volatile String state = "starting";
+    private FluxerConfig.Endpoints endpoints;
+    private FluxerGateway.Voice voice;
+    private final byte[] packet = new byte[1510];
+    private VoicechatServerApi api;
+    private record Route(UUID group, String channel, FluxerGateway bot, boolean receive) {}
+
+    private static ScheduledExecutorService executor(String task) {
+        return Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("svc-fluxer-" + task).factory());
+    }
+
+    FluxerBridge(Path path, FluxerConfig config, DiscordPresenceTracker presence) {
+        this.path = path;
+        this.config = config;
+        this.presence = presence;
+        identities = new GroupIdentityCoordinator(config.botTokens.size());
+    }
+
+    void start() {
+        control.scheduleWithFixedDelay(() -> {
+            try { reconcile(); }
+            catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
+            catch (Exception | LinkageError failure) {
+                String reason = "sync failed (" + failure.getClass().getSimpleName() + ")";
+                if (!state.equals(reason)) System.err.println("[SVC-DVC-Link] Fluxer " + reason + "; retrying.");
+                state = reason;
+            }
+        }, 0, 3, TimeUnit.SECONDS);
+        audio.scheduleWithFixedDelay(() -> {
+            try { drain(); } catch (RuntimeException error) { state = "audio failed"; }
+        }, 10, 10, TimeUnit.MILLISECONDS);
+    }
+
+    String status() {
+        return "Fluxer: " + state + "; " + bots.stream().filter(b -> !b.closed && b.user != null).count()
+                + "/" + config.botTokens.size() + " gateways ready, " + bots.stream().filter(b -> b.handle != 0).count()
+                + " voice connections.";
+    }
+
+    private JsonObject request(String method, String resource, JsonObject body) throws IOException, InterruptedException {
+        return request(0,method,resource,body);
+    }
+
+    private JsonObject request(int slot, String method, String resource, JsonObject body) throws IOException, InterruptedException {
+        if (closed) throw new InterruptedException();
+        boolean discovery = endpoints == null;
+        var builder = HttpRequest.newBuilder(URI.create((discovery ? config.instance : endpoints.api()) + resource))
+                .timeout(Duration.ofSeconds(15)).header("User-Agent", "SVC-DVC-Link/0.1 (Fluxer bot)");
+        if (!discovery) builder.header("Authorization", "Bot " + config.botTokens.get(slot));
+        if (body != null) builder.header("Content-Type", "application/json");
+        var response = http.send(builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
+                : HttpRequest.BodyPublishers.ofString(body.toString())).build(), HttpResponse.BodyHandlers.ofString());
+        if (response.statusCode() == 404 && method.equals("DELETE")) return new JsonObject();
+        if (response.statusCode() / 100 != 2) {
+            System.err.println("[SVC-DVC-Link] Fluxer " + method + " failed: HTTP " + response.statusCode());
+            throw new IOException();
+        }
+        return response.body().isBlank() ? new JsonObject() : JsonParser.parseString(response.body()).getAsJsonObject();
+    }
+
+    private void gatewayEvent(JsonObject msg) {
+        var event = text(msg, "t");
+        if (!Set.of("READY","GUILD_CREATE","GUILD_SYNC","VOICE_STATE_UPDATE","GUILD_DELETE").contains(event)) return;
+        var data = msg.getAsJsonObject("d");
+        switch (event) {
+            case "READY" -> {
+                if (data.has("guilds")) data.getAsJsonArray("guilds").forEach(g -> snapshot(g.getAsJsonObject()));
+            }
+            case "GUILD_CREATE", "GUILD_SYNC" -> snapshot(data);
+            case "GUILD_DELETE" -> { if (config.guildId.equals(text(data,"id"))) haveSnapshot = false; }
+            case "VOICE_STATE_UPDATE" -> {
+                if (config.guildId.equals(text(data,"guild_id"))) updateVoice(data);
+            }
+        }
+    }
+
+    private void snapshot(JsonObject guild) {
+        if (!config.guildId.equals(text(guild,"id")) || !guild.has("voice_states") || !guild.get("voice_states").isJsonArray()) return;
+        haveSnapshot = false;
+        occupants.clear();
+        guild.getAsJsonArray("voice_states").forEach(v -> updateVoice(v.getAsJsonObject()));
+        haveSnapshot = true;
+    }
+
+    private void updateVoice(JsonObject data) {
+        String user = text(data,"user_id"), channel = text(data,"channel_id");
+        if (!FluxerConfig.id(user)) return;
+        if (FluxerConfig.id(channel)) occupants.put(user, channel);
+        else occupants.remove(user);
+    }
+
+    private void reconcile() throws IOException, InterruptedException {
+        if (voice == null) voice = FluxerGateway.Voice.load();
+        if (endpoints == null) endpoints = config.apiUrl.isEmpty()
+                ? FluxerConfig.Endpoints.discover(request("GET","/.well-known/fluxer",null))
+                : FluxerConfig.Endpoints.explicit(config.apiUrl, config.gatewayUrl);
+        if (bots.stream().anyMatch(b -> b.closed || (b.user == null && System.nanoTime()-b.started > 30_000_000_000L))) {
+            routes = Map.of();
+            bots.forEach(FluxerGateway::close);
+            bots.clear();
+            haveSnapshot = false;
+            policies.clear();
+        }
+        if (bots.isEmpty()) {
+            for (String token : config.botTokens) {
+                var bot = new FluxerGateway(token, config.guildId, voice, timer, bots.isEmpty() ? this::gatewayEvent : ignored -> {});
+                bots.add(bot);
+                bot.connect(http, endpoints.gateway());
+            }
+            state = "connecting";
+            return;
+        }
+        if (!haveSnapshot || bots.stream().anyMatch(b -> b.user == null)) { state = "waiting for guild voice state"; return; }
+        var groups = VoicechatIntegration.groupSnapshot();
+        var assignments = identities.reconcile(VoicechatIntegration.snapshot());
+        Map<UUID,List<GroupIdentityCoordinator.Assignment>> active = new HashMap<>();
+        for (var a : assignments.assignments()) active.computeIfAbsent(a.groupId(), ignored -> new ArrayList<>()).add(a);
+        Map<UUID, List<DiscordPresenceTracker.Participant>> roster = new HashMap<>();
+        users.keySet().retainAll(occupants.keySet());
+        for (var mapping : Map.copyOf(config.channelMappings).entrySet()) {
+            List<DiscordPresenceTracker.Participant> members = new ArrayList<>();
+            for (var entry : Map.copyOf(occupants).entrySet()) {
+                String id = entry.getKey();
+                if (!entry.getValue().equals(mapping.getValue()) || bots.stream().anyMatch(b -> id.equals(b.user))) continue;
+                if (!users.containsKey(id)) {
+                    var member = request("GET","/guilds/" + config.guildId + "/members/" + id,null);
+                    var user = member.getAsJsonObject("user");
+                    String name = text(member,"nick");
+                    if (name.isBlank()) name = text(user,"username");
+                    users.put(id, "true".equals(text(user,"bot")) ? Optional.empty()
+                            : Optional.of(new DiscordPresenceTracker.Participant("fluxer:" + id, name)));
+                }
+                users.get(id).ifPresent(members::add);
+            }
+            if (!members.isEmpty()) {
+                roster.put(mapping.getKey(), List.copyOf(members));
+                if (groups.containsKey(mapping.getKey())) active.putIfAbsent(mapping.getKey(), List.of());
+            } else if (!active.containsKey(mapping.getKey()) && haveSnapshot && !occupants.containsValue(mapping.getValue())) {
+                request("DELETE","/channels/" + mapping.getValue(),null);
+                config.channelMappings.remove(mapping.getKey());
+                policies.remove(mapping.getKey());
+                persist();
+            }
+        }
+        people = Map.copyOf(roster);
+        Map<UUID,Route> next = new HashMap<>();
+        JsonObject category = null;
+        for (var entry : active.entrySet()) {
+            UUID id = entry.getKey();
+            var group = groups.get(id);
+            if (group == null) continue;
+            Set<String> access = new TreeSet<>();
+            access.add(bots.getFirst().user);
+            entry.getValue().forEach(a -> access.add(bots.get(a.slot()).user));
+            String policy = group.name() + "|" + group.passwordProtected() + "|" + access;
+            String channel = config.channelMappings.get(id);
+            if (!policy.equals(policies.get(id))) {
+                if (category == null) category = request("GET","/channels/" + config.categoryId,null);
+                var body = channelBody(config, group, category, access);
+                if (channel == null) {
+                    body.addProperty("type",2);
+                    body.addProperty("parent_id",config.categoryId);
+                    channel = text(request("POST","/guilds/" + config.guildId + "/channels",body),"id");
+                    if (!FluxerConfig.id(channel)) throw new IOException();
+                    config.channelMappings.put(id,channel);
+                    try { persist(); }
+                    catch (IOException failure) {
+                        config.channelMappings.remove(id);
+                        request("DELETE","/channels/" + channel,null);
+                        throw failure;
+                    }
+                } else request("PATCH","/channels/" + channel,body);
+                policies.put(id,policy);
+            }
+            boolean listen = true;
+            for (var a : entry.getValue()) {
+                next.put(a.playerId(), new Route(id,channel,bots.get(a.slot()),listen));
+                listen = false;
+            }
+        }
+        if (closed) return;
+        routes = Map.of();
+        for (var bot : bots) {
+            Route route = next.values().stream().filter(r -> r.bot == bot).findFirst().orElse(null);
+            bot.assign(route == null ? null : route.channel, route != null && route.receive);
+        }
+        routes = Map.copyOf(next);
+        state = "ready; waiting for capacity: " + assignments.unassignedPlayers();
+        VoicechatIntegration.cleanupRetainedGroups();
+        for (int slot = 0; slot < bots.size(); slot++) {
+            var bot = bots.get(slot);
+            String name = next.entrySet().stream().filter(e -> e.getValue().bot == bot)
+                    .map(e -> playerNames.get(e.getKey())).filter(Objects::nonNull).findFirst().orElse(null);
+            if (Objects.equals(appliedNames.get(slot), name)) continue;
+            String endpoint = "/guilds/" + config.guildId + "/members/@me";
+            try {
+                if (!originalNames.containsKey(slot)) originalNames.put(slot,text(request(slot,"GET",endpoint,null),"nick"));
+                String nick = name == null ? originalNames.get(slot) : name;
+                var change = new JsonObject();
+                change.addProperty("nick", nick.isEmpty() ? null : nick);
+                request(slot,"PATCH",endpoint,change);
+                appliedNames.put(slot,name);
+                if (name == null) originalNames.remove(slot);
+            } catch (IOException unavailable) { state = "voice active; nickname update failed"; }
+        }
+    }
+
+    private void persist() throws IOException {
+        var disk = FluxerConfig.load(path);
+        if (!disk.enabled || !config.owner.equals(disk.owner)) throw new IOException();
+        disk.channelMappings = config.channelMappings;
+        disk.save(path);
+    }
+
+    static JsonObject channelBody(FluxerConfig cfg, VoicechatIntegration.GroupInfo group, JsonObject category, Set<String> bots) {
+        if (!cfg.guildId.equals(text(category,"guild_id")) || !"4".equals(text(category,"type")))
+            throw new IllegalArgumentException("Expected category in configured Fluxer guild");
+        List<GroupChannelAccess.Override> inherited = new ArrayList<>();
+        if (!group.passwordProtected() && category.has("permission_overwrites")) {
+            for (var item : category.getAsJsonArray("permission_overwrites")) {
+                var o = item.getAsJsonObject();
+                inherited.add(new GroupChannelAccess.Override(o.get("id").getAsLong(),o.get("type").getAsInt()==0,
+                        o.get("allow").getAsLong(),o.get("deny").getAsLong()));
+            }
+        }
+        var overwrites = new JsonArray();
+        for (var rule : GroupChannelAccess.plan(group.passwordProtected(), Long.parseLong(cfg.guildId), inherited, cfg.privateGroupRoleIds, bots)) {
+            var o = new JsonObject();
+            o.addProperty("id",Long.toString(rule.id()));
+            o.addProperty("type",rule.role() ? 0 : 1);
+            o.addProperty("allow",Long.toUnsignedString(rule.allow()));
+            o.addProperty("deny",Long.toUnsignedString(rule.deny()));
+            overwrites.add(o);
+        }
+        var body = new JsonObject();
+        body.addProperty("name",BridgeDisplayNames.channelName(group.name(),group.id()));
+        body.add("permission_overwrites",overwrites);
+        return body;
+    }
+
+    Map<UUID,List<DiscordPresenceTracker.Participant>> participants() { return people; }
+    boolean retain(UUID id) { return people.containsKey(id); }
+
+    void send(UUID player, UUID group, byte[] opus) {
+        Route route = routes.get(player);
+        if (closed || route == null || !route.group.equals(group) || opus == null || opus.length == 0) return;
+        long handle = route.bot.handle;
+        if (handle != 0 && route.channel.equals(route.bot.channel)) voice.FluxSend(handle, opus, opus.length);
+    }
+
+    synchronized void setApi(VoicechatServerApi next) {
+        streams.values().forEach(StaticAudioChannel::clearTargets);
+        streams.clear();
+        api = next;
+    }
+
+    private synchronized void drain() {
+        if (api == null || closed) return;
+        Set<UUID> live = new HashSet<>();
+        for (Route route : routes.values()) {
+            long handle = route.bot.handle;
+            if (handle == 0 || !route.channel.equals(route.bot.channel)) continue;
+            if (!route.receive) {
+                if (voice.FluxRead(handle,packet,packet.length) < 0) route.bot.close();
+                continue;
+            }
+            var members = people.getOrDefault(route.group,List.of());
+            members.forEach(p -> live.add(VirtualDiscordRoster.memberId(route.group,p.id())));
+            for (int i = 0; i < 32; i++) {
+                int n = voice.FluxRead(handle,packet,packet.length);
+                if (n < 0) { route.bot.close(); break; }
+                if (n <= 8) break;
+                String user = "fluxer:" + ByteBuffer.wrap(packet).getLong();
+                if (!route.channel.equals(occupants.get(user.substring(7))) || members.stream().noneMatch(p -> p.id().equals(user))) continue;
+                UUID id = VirtualDiscordRoster.memberId(route.group,user);
+                var channel = streams.computeIfAbsent(id, api::createStaticAudioChannel);
+                if (channel == null) continue;
+                channel.setBypassGroupIsolation(true);
+                channel.clearTargets();
+                VoicechatIntegration.snapshot().forEach((player, group) -> {
+                    if (!group.equals(route.group)) return;
+                    var connection = api.getConnectionOf(player);
+                    if (connection != null && connection.isConnected()) channel.addTarget(connection);
+                });
+                channel.send(Arrays.copyOfRange(packet,8,n));
+                presence.markSpeaking(route.group,user,System.nanoTime());
+            }
+        }
+        streams.keySet().removeIf(id -> !live.contains(id));
+    }
+
+    @Override public void close() {
+        closed = true;
+        control.shutdownNow();
+        audio.shutdownNow();
+        timer.shutdownNow();
+        bots.forEach(FluxerGateway::close);
+        setApi(null);
+        http.shutdownNow();
+    }
+}

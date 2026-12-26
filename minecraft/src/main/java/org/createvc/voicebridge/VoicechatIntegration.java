@@ -173,11 +173,13 @@ public final class VoicechatIntegration implements VoicechatPlugin {
             var connection = api.getConnectionOf(playerId);
             Group group = connection == null ? null : connection.getGroup();
             UUID oldGroup = group == null ? PLAYER_GROUPS.remove(playerId) : PLAYER_GROUPS.put(playerId, group.getId());
-            if (group != null) GROUPS.put(group.getId(), describe(group));
+            GroupInfo description = group == null ? null : describe(group);
+            GroupInfo previous = group == null ? null : GROUPS.put(group.getId(), description);
             if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals)
                     && !groupRetention.test(oldGroup)) GROUPS.remove(oldGroup);
             UUID currentGroup = group == null ? null : group.getId();
-            if (!java.util.Objects.equals(oldGroup, currentGroup)) notifyMembershipChanged();
+            if (!java.util.Objects.equals(oldGroup, currentGroup)
+                    || !java.util.Objects.equals(previous, description)) notifyMembershipChanged();
         });
     }
 

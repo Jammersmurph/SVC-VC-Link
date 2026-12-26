@@ -79,6 +79,23 @@ class VoicechatIntegrationTest {
         assertEquals(0, changes.get());
     }
 
+    @Test void tracksOnlyPasswordPresenceAndNotifiesOnProtectionChangesWithoutReadingThePassword() {
+        UUID id = UUID.randomUUID();
+        var protectedGroup = new java.util.concurrent.atomic.AtomicBoolean(true);
+        Group group = proxy(Group.class, Map.of("getId", () -> id, "getName", () -> "Private group",
+                "hasPassword", protectedGroup::get, "isHidden", () -> false, "isPersistent", () -> false,
+                "getType", () -> Group.Type.NORMAL));
+        actualGroup.set(group);
+        dispatch(CreateGroupEvent.class, event(CreateGroupEvent.class, group));
+        drain();
+        assertTrue(VoicechatIntegration.groupSnapshot().get(id).passwordProtected());
+        protectedGroup.set(false);
+        dispatch(JoinGroupEvent.class, event(JoinGroupEvent.class, group));
+        drain();
+        assertFalse(VoicechatIntegration.groupSnapshot().get(id).passwordProtected());
+        assertEquals(2, changes.get());
+    }
+
     @Test
     void joinsSwitchesAndLeavesFollowCommittedStateAndRemoveEmptyGroups() {
         Group first = group();

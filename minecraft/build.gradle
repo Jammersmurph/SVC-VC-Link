@@ -7,6 +7,20 @@ version = '0.1.0'
 base { archivesName = 'svc-dvc-link' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge { version = '21.1.256' }
+// The in-process LiveKit transport uses JNA supplied by Minecraft.
+def fluxVoice = tasks.register('fluxVoice', Exec) {
+    workingDir 'fluxvoice'
+    inputs.files(fileTree('fluxvoice'))
+    def lib = layout.buildDirectory.file('flux/linux-x86-64/libfluxvoice.so').get().asFile
+    outputs.file(lib)
+    doFirst { lib.parentFile.mkdirs() }
+    commandLine 'go', 'build', '-mod=readonly', '-buildmode=c-shared', '-ldflags=-s -w', '-o', lib.absolutePath, '.'
+    onlyIf { System.getProperty('os.name') == 'Linux' && System.getProperty('os.arch') == 'amd64' }
+}
+processResources {
+    dependsOn fluxVoice
+    from(layout.buildDirectory.dir('flux')) { include '**/*.so' }
+}
 repositories {
     mavenCentral()
     maven { url = 'https://maven.maxhenkel.de/repository/public' }
@@ -96,6 +110,8 @@ dependencies {
 }
 dependencies {
     testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+    testImplementation 'net.java.dev.jna:jna:5.14.0'
     testImplementation 'de.maxhenkel.voicechat:voicechat-api:2.6.0'
     testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }
