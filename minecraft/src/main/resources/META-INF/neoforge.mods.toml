@@ -5,8 +5,8 @@ license="All Rights Reserved"
 [[mods]]
 modId="svcdvclink"
 version="0.1.0"
-displayName="SVC-DVC Link"
-description='''Simple Voice Chat / Discord bridge foundation.'''
+displayName="SVC-VC Link"
+description='''Server-side Simple Voice Chat bridge for Discord and Fluxer.'''
 
 [[mixins]]
 config="svcdvclink.mixins.json"

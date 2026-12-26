@@ -26,7 +26,7 @@ final class SvcGroupPersistence {
         } catch (ReflectiveOperationException | RuntimeException exception) {
             // Do not print third-party messages or private group metadata.
         }
-        System.err.println("[SVC-DVC-Link] Cannot retain SVC group: persistence adapter unavailable for this SVC version.");
+        System.err.println("[SVC-VC Link] Cannot retain SVC group: persistence adapter unavailable for this SVC version.");
         return false;
     }
 

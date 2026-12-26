@@ -38,7 +38,7 @@ public final class DiscordBotSetup {
         }
         HttpRequest request = HttpRequest.newBuilder(URI.create("https://discord.com/api/v10/oauth2/applications/@me"))
                 .timeout(Duration.ofSeconds(15)).header("Authorization", "Bot " + token)
-                .header("User-Agent", "SVC-DVC-Link (bot setup)").GET().build();
+                .header("User-Agent", "SVC-VC Link (bot setup)").GET().build();
         return HTTP.sendAsync(request, HttpResponse.BodyHandlers.ofString()).thenApply(response ->
                 parseResponse(response.statusCode(), response.body()));
     }

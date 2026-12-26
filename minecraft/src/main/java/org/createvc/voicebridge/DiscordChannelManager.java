@@ -151,7 +151,7 @@ public final class DiscordChannelManager {
         if (passwordProtected) {
             validRoles = roles.stream().filter(id -> {
                 boolean valid = !id.equals(guild.getPublicRole().getId()) && guild.getRoleById(id) != null;
-                if (!valid) System.err.println("[SVC-DVC-Link] Private-group role " + id
+                if (!valid) System.err.println("[SVC-VC Link] Private-group role " + id
                         + " is unavailable or @everyone; access was not granted to that role.");
                 return valid;
             }).toList();

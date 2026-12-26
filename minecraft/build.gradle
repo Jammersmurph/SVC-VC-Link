@@ -4,7 +4,7 @@ plugins {
 }
 group = 'org.createvc'
 version = '0.1.0'
-base { archivesName = 'svc-dvc-link' }
+base { archivesName = 'svc-vc-link' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge { version = '21.1.256' }
 // The in-process LiveKit transport uses JNA supplied by Minecraft.

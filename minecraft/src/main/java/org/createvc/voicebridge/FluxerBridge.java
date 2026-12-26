@@ -55,7 +55,7 @@ final class FluxerBridge implements AutoCloseable {
             catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
             catch (Exception | LinkageError failure) {
                 String reason = "sync failed (" + failure.getClass().getSimpleName() + ")";
-                if (!state.equals(reason)) System.err.println("[SVC-DVC-Link] Fluxer " + reason + "; retrying.");
+                if (!state.equals(reason)) System.err.println("[SVC-VC Link] Fluxer " + reason + "; retrying.");
                 state = reason;
             }
         }, 0, 3, TimeUnit.SECONDS);
@@ -78,14 +78,14 @@ final class FluxerBridge implements AutoCloseable {
         if (closed) throw new InterruptedException();
         boolean discovery = endpoints == null;
         var builder = HttpRequest.newBuilder(URI.create((discovery ? config.instance : endpoints.api()) + resource))
-                .timeout(Duration.ofSeconds(15)).header("User-Agent", "SVC-DVC-Link/0.1 (Fluxer bot)");
+                .timeout(Duration.ofSeconds(15)).header("User-Agent", "SVC-VC Link/0.1 (Fluxer bot)");
         if (!discovery) builder.header("Authorization", "Bot " + config.botTokens.get(slot));
         if (body != null) builder.header("Content-Type", "application/json");
         var response = http.send(builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
                 : HttpRequest.BodyPublishers.ofString(body.toString())).build(), HttpResponse.BodyHandlers.ofString());
         if (response.statusCode() == 404 && method.equals("DELETE")) return new JsonObject();
         if (response.statusCode() / 100 != 2) {
-            System.err.println("[SVC-DVC-Link] Fluxer " + method + " failed: HTTP " + response.statusCode());
+            System.err.println("[SVC-VC Link] Fluxer " + method + " failed: HTTP " + response.statusCode());
             throw new IOException();
         }
         return response.body().isBlank() ? new JsonObject() : JsonParser.parseString(response.body()).getAsJsonObject();

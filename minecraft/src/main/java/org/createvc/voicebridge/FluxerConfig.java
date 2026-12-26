@@ -4,7 +4,6 @@ import com.google.gson.*;
 import java.io.IOException;
 import java.net.URI;
 import java.nio.file.*;
-import java.nio.file.attribute.PosixFilePermissions;
 import java.util.*;
 
 /** Independent credentials and ownership state: never reuse Discord tokens or channel IDs. */
@@ -48,8 +47,11 @@ final class FluxerConfig {
     }
 
     static FluxerConfig load(Path path) throws IOException {
-        if (!Files.exists(path)) new FluxerConfig().save(path);
-        var config = JSON.fromJson(Files.readString(path), FluxerConfig.class);
+        return decode(BridgeConfig.read(path).getAsJsonObject("fluxer"));
+    }
+
+    static FluxerConfig decode(JsonObject section) throws IOException {
+        var config = JSON.fromJson(section, FluxerConfig.class);
         if (config == null) throw new IOException("Empty Fluxer configuration");
         if (!config.enabled) return config;
         secure(config.instance, "https");
@@ -72,12 +74,6 @@ final class FluxerConfig {
     }
 
     synchronized void save(Path path) throws IOException {
-        Path tmp = Files.createTempFile(path.getParent(), "fluxer-", ".tmp");
-        try {
-            if (Files.getFileStore(tmp).supportsFileAttributeView("posix"))
-                Files.setPosixFilePermissions(tmp, PosixFilePermissions.fromString("rw-------"));
-            Files.writeString(tmp, JSON.toJson(this));
-            Files.move(tmp, path, StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
-        } finally { Files.deleteIfExists(tmp); }
+        BridgeConfig.update(path,"fluxer",this);
     }
 }

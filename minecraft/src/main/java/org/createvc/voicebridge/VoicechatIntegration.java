@@ -91,7 +91,7 @@ public final class VoicechatIntegration implements VoicechatPlugin {
     private static void notifyMembershipChanged() {
         try { membershipChangeListener.run(); }
         catch (RuntimeException exception) {
-            System.err.println("[SVC-DVC-Link] Membership-change callback failed.");
+            System.err.println("[SVC-VC Link] Membership-change callback failed.");
         }
     }
 
@@ -104,13 +104,13 @@ public final class VoicechatIntegration implements VoicechatPlugin {
             activeApi = event.getVoicechat();
             try { serverApiListener.accept(event.getVoicechat()); }
             catch (RuntimeException exception) {
-                System.err.println("[SVC-DVC-Link] Unable to initialize the Discord audio bridge.");
+                System.err.println("[SVC-VC Link] Unable to initialize the Discord audio bridge.");
             }
         });
         registration.registerEvent(MicrophonePacketEvent.class, event -> {
             try { microphonePacketListener.accept(event); }
             catch (RuntimeException exception) {
-                System.err.println("[SVC-DVC-Link] Microphone forwarding callback failed.");
+                System.err.println("[SVC-VC Link] Microphone forwarding callback failed.");
             }
         });
         // Creating a group automatically joins its creator but does NOT emit JoinGroupEvent.

@@ -87,7 +87,7 @@ final class FluxerGateway implements WebSocket.Listener, AutoCloseable {
             case 10 -> {
                 int interval = msg.getAsJsonObject("d").get("heartbeat_interval").getAsInt();
                 heartbeat = timer.scheduleAtFixedRate(this::beat, interval, interval, TimeUnit.MILLISECONDS);
-                send(2, Map.of("token", token, "properties", Map.of("os", "linux", "browser", "svc-dvc-link", "device", "server")));
+                send(2, Map.of("token", token, "properties", Map.of("os", "linux", "browser", "svc-vc-link", "device", "server")));
             }
             case 1 -> send(1, sequence < 0 ? null : sequence);
             case 11 -> awaitingAck = false;
@@ -145,7 +145,7 @@ final class FluxerGateway implements WebSocket.Listener, AutoCloseable {
         if (channel == null || !channel.equals(text(data, "channel_id"))
                 || (data.has("guild_id") && !guild.equals(text(data, "guild_id")))) return;
         if ("true".equals(text(data, "p2p"))) {
-            System.err.println("[SVC-DVC-Link] Fluxer requires LiveKit voice; P2P rooms are unsupported.");
+            System.err.println("[SVC-VC Link] Fluxer requires LiveKit voice; P2P rooms are unsupported.");
             return;
         }
         String url = FluxerConfig.secure(text(data, "endpoint"), "wss").toString();
@@ -158,7 +158,7 @@ final class FluxerGateway implements WebSocket.Listener, AutoCloseable {
                 if (closed || ticket != generation) { if (joined != 0) voice.FluxClose(joined); return; }
                 if (handle != 0) voice.FluxClose(handle);
                 handle = joined;
-                if (joined == 0) System.err.println("[SVC-DVC-Link] LiveKit join failed; check Fluxer voice permissions and endpoint.");
+                if (joined == 0) System.err.println("[SVC-VC Link] LiveKit join failed; check Fluxer voice permissions and endpoint.");
             }
         });
     }
