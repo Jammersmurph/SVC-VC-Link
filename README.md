@@ -6,6 +6,10 @@ The license permits use, modification and redistribution for noncompeting purpos
 
 Bridge **Simple Voice Chat** groups to **Discord**, **Fluxer**, or both. The mod runs on the Minecraft server. Players use their normal Simple Voice Chat clients, with native group entries, speaking indicators and per-person volume controls.
 
+**Minecraft 1.21.1 / Java 21:** Install only the server JAR matching your loader. The Fabric preview requires Fabric Loader 0.16.14 or newer, Fabric API and Simple Voice Chat for Fabric. NeoForge servers use the NeoForge build and Simple Voice Chat for NeoForge. Both share `/svcvc` and `config/svcvclink.json`.
+
+To build both variants, run `gradle build` then `gradle -p fabric build` from `minecraft/`. The Fabric build reuses the base build's bundled libraries and native transport and writes to `minecraft/fabric/build/libs/`.
+
 | What you want | Where to start |
 | --- | --- |
 | Current development build | [Pre-release JARs](https://github.com/Jammersmurph/SVC-VC-Link/releases) · [Upgrade and unified configuration](docs/CONFIG.md) |

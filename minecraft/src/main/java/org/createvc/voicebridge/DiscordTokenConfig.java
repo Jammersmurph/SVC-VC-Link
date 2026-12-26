@@ -3,7 +3,6 @@ package org.createvc.voicebridge;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
-import net.neoforged.fml.loading.FMLPaths;
 
 import java.io.IOException;
 import java.nio.file.Path;
@@ -39,8 +38,10 @@ public final class DiscordTokenConfig {
     }
 
     public static Path path() {
-        return FMLPaths.CONFIGDIR.get().resolve(FILE_NAME);
+        return configDirectory.resolve(FILE_NAME);
     }
+
+    static Path configDirectory = Path.of("config");
 
     /** Create an editable template if absent; never overwrite existing credentials. */
     public static void ensureTemplate() throws IOException {

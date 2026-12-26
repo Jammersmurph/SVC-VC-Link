@@ -3,18 +3,13 @@ package org.createvc.voicebridge;
 import com.mojang.brigadier.Command;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
-import net.neoforged.fml.ModContainer;
-import net.neoforged.fml.common.Mod;
-import net.neoforged.neoforge.common.NeoForge;
-import net.neoforged.neoforge.event.RegisterCommandsEvent;
-import net.neoforged.neoforge.event.server.ServerStartedEvent;
-import net.neoforged.neoforge.event.server.ServerStoppingEvent;
-import net.neoforged.neoforge.event.tick.ServerTickEvent;
+import net.minecraft.server.MinecraftServer;
+import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.commands.CommandSourceStack;
 
 import java.io.IOException;
 
 /** Server-only SVC bridge for Discord and Fluxer. */
-@Mod(SvcVcLink.MOD_ID)
 public final class SvcVcLink {
     public static final String MOD_ID = "svcvclink";
     private DiscordBotManager bots;
@@ -38,9 +33,7 @@ public final class SvcVcLink {
     private final VirtualDiscordRoster virtualRoster = new VirtualDiscordRoster();
     private volatile SvcVirtualMembers virtualMemberPackets;
 
-    public SvcVcLink(ModContainer container) {
-        NeoForge.EVENT_BUS.addListener(this::onServerStarted);
-        NeoForge.EVENT_BUS.addListener(this::onServerStopping);
+    SvcVcLink() {
         VoicechatIntegration.setMembershipChangeListener(this::scheduleAutomaticSync);
         VoicechatIntegration.setMicrophonePacketListener(this::forwardMinecraftMicrophonePacket);
         VoicechatIntegration.setServerApiListener(this::onVoicechatServerApi);
@@ -50,14 +43,12 @@ public final class SvcVcLink {
             if (server != null) server.tell(new net.minecraft.server.TickTask(server.getTickCount(),
                     () -> virtualRoster.invalidate(playerId)));
         });
-        NeoForge.EVENT_BUS.addListener(this::registerCommands);
-        NeoForge.EVENT_BUS.addListener(this::onServerTick);
     }
 
-    private void registerCommands(RegisterCommandsEvent event) {
+    void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
         var setup = new FluxerCommands(CONFIG_PATH,this::reloadFluxer,
                 () -> fluxer == null ? java.util.List.of() : fluxer.readyIds());
-        var root = event.getDispatcher().register(Commands.literal("svcvc")
+        var root = dispatcher.register(Commands.literal("svcvc")
                 .then(Commands.literal("fluxer").requires(source -> source.hasPermission(3))
                         .then(setup.bots())
                         .then(setup.config())
@@ -172,12 +163,11 @@ public final class SvcVcLink {
                                     + " voice channels pending provisioning (no channels created yet)."), false);
                     return Command.SINGLE_SUCCESS;
                 })));
-        event.getDispatcher().register(Commands.literal("svcdvc").redirect(root).executes(root.getCommand()));
+        dispatcher.register(Commands.literal("svcdvc").redirect(root).executes(root.getCommand()));
     }
 
     /** Cache-only roster polling once per second; all player messages stay on the server thread. */
-    private void onServerTick(ServerTickEvent.Post event) {
-        var server = event.getServer();
+    void onServerTick(MinecraftServer server) {
         if (server.getTickCount() % 20 != 0) return;
         DiscordBotManager manager = bots;
         var flux = fluxer;
@@ -299,12 +289,12 @@ public final class SvcVcLink {
         }
     }
 
-    private void onServerStarted(ServerStartedEvent event) {
-        runningServer = event.getServer();
+    void onServerStarted(MinecraftServer server) {
+        runningServer = server;
         // execute() may run inline on the server thread; tell() always queues work
         // after SVC's create/join/leave event dispatch and state update complete.
-        VoicechatIntegration.setGroupEventScheduler(task -> event.getServer().tell(
-                new net.minecraft.server.TickTask(event.getServer().getTickCount(), task)));
+        VoicechatIntegration.setGroupEventScheduler(task -> server.tell(
+                new net.minecraft.server.TickTask(server.getTickCount(), task)));
         // Create the editable template even when the bridge is disabled.
         try {
             BridgeConfig.configure(CONFIG_PATH, null, null);
@@ -542,7 +532,7 @@ public final class SvcVcLink {
         return true;
     }
 
-    private synchronized void onServerStopping(ServerStoppingEvent event) {
+    synchronized void onServerStopping(MinecraftServer server) {
         runningServer = null;
         if (fluxer != null) { fluxer.close(); fluxer = null; }
         voiceApi = null;
@@ -550,8 +540,8 @@ public final class SvcVcLink {
         inboundAudio.close();
         discordPresence.clear();
         presenceAvailable = false;
-        clearPresenceBars(event.getServer());
-        updateVirtualMembers(event.getServer(), java.util.Map.of());
+        clearPresenceBars(server);
+        updateVirtualMembers(server, java.util.Map.of());
         virtualRoster.clear();
         virtualMemberPackets = null;
         mappedChannels = java.util.Map.of();

@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "id": "svcvclink",
+  "version": "${version}",
+  "name": "SVC-VC Link",
+  "environment": "server",
+  "accessWidener": "svcvclink.accesswidener",
+  "license": "LicenseRef-PolyForm-Shield-1.0.0",
+  "icon": "svcvc.png",
+  "contact": {"homepage": "https://jammersmurph.github.io/svc-vc/"},
+  "entrypoints": {
+    "server": ["org.createvc.voicebridge.FabricBridge"],
+    "voicechat": ["org.createvc.voicebridge.VoicechatIntegration"]
+  },
+  "mixins": ["svcvclink.mixins.json"],
+  "jars": ${jars},
+  "depends": {
+    "minecraft": "1.21.1",
+    "java": ">=21",
+    "fabricloader": ">=0.16.14",
+    "fabric-api": "*",
+    "voicechat": "*"
+  }
+}

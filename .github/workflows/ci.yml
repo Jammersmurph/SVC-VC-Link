@@ -40,6 +40,13 @@ jobs:
           go-version-file: minecraft/fluxvoice/go.mod
           cache-dependency-path: minecraft/fluxvoice/go.sum
       - run: gradle build --no-daemon
+      - run: gradle -p fabric build --no-daemon
+      - uses: actions/upload-artifact@v4
+        with:
+          name: svc-vc-link-fabric-1.21.1-${{ github.sha }}
+          path: minecraft/fabric/build/libs/*.jar
+          if-no-files-found: error
+          retention-days: 14
       - name: Upload test-server mod JAR
         uses: actions/upload-artifact@v4
         with:
@@ -69,6 +76,11 @@ jobs:
           jar=$(find release -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-plain.jar')
           mv "$jar" "release/SVC-VC-Link-neoforge-1.21.1-dev-${GITHUB_SHA:0:7}.jar"
           find release -maxdepth 1 -type f -name '*.jar' ! -name "SVC-VC-Link-neoforge-1.21.1-dev-${GITHUB_SHA:0:7}.jar" -delete
+      - uses: actions/download-artifact@v4
+        with:
+          name: svc-vc-link-fabric-1.21.1-${{ github.sha }}
+          path: fabric
+      - run: mv fabric/svc-vc-link-fabric-*.jar "release/SVC-VC-Link-fabric-1.21.1-dev-${GITHUB_SHA:0:7}.jar"
       - name: Publish immutable pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -80,6 +92,6 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "SVC-VC Link · Dev build ${GITHUB_SHA:0:7}" \
-            --notes "SVC-VC Link experimental NeoForge 1.21.1 build from dev. CI checks passed. Not a stable release." \
+            --notes "Minecraft 1.21.1 preview. Install one server JAR matching your loader: NeoForge or Fabric. Fabric requires Fabric API. Both require Simple Voice Chat." \
             --prerelease \
             --latest=false

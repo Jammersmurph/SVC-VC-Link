@@ -1,0 +1,3 @@
+accessWidener v2 named
+# Verify the actual server console before accepting bot credentials.
+accessible field net/minecraft/commands/CommandSourceStack source Lnet/minecraft/commands/CommandSource;

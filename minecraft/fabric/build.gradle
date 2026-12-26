@@ -1,0 +1,74 @@
+plugins {
+    id 'fabric-loom' version '1.8.13'
+}
+version = '0.1.0'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+loom {
+    accessWidenerPath = file('src/main/resources/svcvclink.accesswidener')
+    serverOnlyMinecraftJar()
+    // The only mixin targets SVC internals, not mapped Minecraft names.
+    mixin { useLegacyMixinAp = false }
+}
+repositories {
+    maven { url = 'https://maven.maxhenkel.de/repository/public' }
+    mavenCentral()
+}
+// Reuse the verified native transport, licenses and exact dependency set from the base build.
+def baseJar = file("../build/libs/svc-vc-link-${version}.jar")
+def unpack = tasks.register('unpackBridgeLibraries', Sync) {
+    from(zipTree(baseJar)) {
+        include 'META-INF/jarjar/*.jar'
+        eachFile { path = name }
+        includeEmptyDirs = false
+    }
+    into layout.buildDirectory.dir('bridge-libs')
+}
+def libraries = fileTree('build/bridge-libs') { include '*.jar' }.builtBy(unpack)
+dependencies {
+    minecraft 'com.mojang:minecraft:1.21.1'
+    mappings loom.officialMojangMappings()
+    modImplementation 'net.fabricmc:fabric-loader:0.16.14'
+    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.116.5+1.21.1'
+    compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.0'
+    implementation libraries
+}
+sourceSets.main.java {
+    srcDir '../src/main/java'
+    exclude '**/NeoForgeBridge.java'
+}
+def nest = tasks.register('nestBridgeLibraries') {
+    inputs.files(libraries)
+    def dest = layout.buildDirectory.dir('nested')
+    outputs.dir(dest)
+    doLast {
+        def dir = dest.get().asFile
+        delete dir
+        dir.mkdirs()
+        libraries.each { lib ->
+            def parts = lib.name =~ /^(.+)-(\d+\.\d+(?:\.\d+)?)\.jar$/
+            if (!parts.matches()) throw new GradleException("Unknown bridge dependency: ${lib.name}")
+            def metadata = [schemaVersion:1, id:'svcvc_' + parts.group(1).toLowerCase(Locale.ROOT),
+                            version:parts.group(2), name:parts.group(1), environment:'server']
+            def target = new File(dir,lib.name)
+            target.bytes = lib.bytes
+            java.nio.file.FileSystems.newFileSystem(target.toPath(), [:]).withCloseable { fs ->
+                def path = fs.getPath('/fabric.mod.json')
+                if (!java.nio.file.Files.exists(path))
+                    java.nio.file.Files.writeString(path, groovy.json.JsonOutput.toJson(metadata))
+            }
+        }
+    }
+}
+processResources {
+    from(nest) { into 'META-INF/jars' }
+    from(zipTree(baseJar)) {
+        include 'META-INF/LICENSE', 'META-INF/NOTICE', 'META-INF/THIRD-PARTY-NOTICES.md', 'META-INF/licenses/**',
+                '**/*.so', 'svcvc.png', 'svcvclink.mixins.json'
+    }
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        def jars = libraries.files.sort { it.name }.collect { [file:"META-INF/jars/${it.name}"] }
+        expand version: project.version, jars: groovy.json.JsonOutput.toJson(jars)
+    }
+}
+remapJar.dependsOn unpack
