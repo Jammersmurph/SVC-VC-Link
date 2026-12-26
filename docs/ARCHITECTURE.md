@@ -1,6 +1,6 @@
 # SVC-VC Link architecture
 
-`SvcVcLink` runs inside the dedicated NeoForge server. `VoicechatIntegration` observes Simple Voice Chat group changes and microphone packets. Clients need only SVC. The TypeScript [protocol harness](../protocol/README.md) is independent.
+`NeoForgeBridge` and `FabricBridge` connect their loader's dedicated-server lifecycle, command and tick events to `SvcVcLink`. Only the matching entry point runs. `VoicechatIntegration` observes Simple Voice Chat group changes and microphone packets. Clients need only SVC. The TypeScript [protocol harness](../protocol/README.md) is independent.
 
 ## Group lifecycle
 

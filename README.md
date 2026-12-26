@@ -1,4 +1,4 @@
-# SVC-VC Link
+# <img src="minecraft/src/main/resources/svcvc.png" alt="" width="56" height="56"> SVC-VC Link
 
 **License:** [PolyForm Shield 1.0.0](LICENSE) · [Required notice](NOTICE) · [Third-party software](THIRD-PARTY-NOTICES.md)
 
@@ -34,7 +34,7 @@ This is not included in the published 0.1.0 JAR yet.
 
 - Java 21, Gradle 8.10.2; Linux x86-64 builds also require Go 1.26.8+ and GCC
 - Minecraft 1.21.1
-- NeoForge 21.1.256
+- NeoForge 21.1.x or Fabric Loader 0.16.14+ with Fabric API
 - Simple Voice Chat API 2.6.x (server mod required)
 - Group retention uses a server-side persistence accessor tested with Simple Voice Chat 2.6.27; no companion client mod is required.
 - JDA 6.7.0, packaged with NeoForge Jar-in-Jar
@@ -206,7 +206,8 @@ For unprotected groups, human Discord channel access inherits from the configure
 
 ## Project layout
 
-- `minecraft/` — Java 21 NeoForge mod.
+- `minecraft/` — shared Java 21 bridge and NeoForge base build.
+- `minecraft/fabric/` — Fabric entry point, remapping and universal packaging.
 - `discord/` — retained TypeScript protocol/experimental harness; not required for production runtime.
 - `protocol/` — shared protocol definitions.
 - `docs/` — architecture and operational documentation.

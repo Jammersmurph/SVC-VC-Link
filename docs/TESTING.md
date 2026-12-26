@@ -5,13 +5,15 @@ Clone `https://github.com/Jammersmurph/SVC-VC-Link.git`. Use Java 21 and Gradle 
 ```sh
 cd minecraft
 gradle clean build --no-daemon
+gradle -p fabric clean build --no-daemon
+gradle verifyPackagedRuntime -Puniversal --no-daemon
 ```
 
 This runs Java tests, builds the mod and checks [packaged dependencies](PACKAGING.md). The optional `discord/` TypeScript harness has separate checks: run `npm install`, `npm run check`, `npm test` and `npm run build` there with Node.js 22+. It is not part of a server installation.
 
 ## Dedicated-server test
 
-1. Install the JAR from `minecraft/build/libs/` alongside Simple Voice Chat on a NeoForge 1.21.1 test server. Confirm both SVC adapter checks succeed. Check [migration](CONFIG.md) before changing any credentials.
+1. Install the same JAR from `minecraft/fabric/build/universal/` on separate NeoForge and Fabric 1.21.1 test servers. Use Simple Voice Chat for each loader and add Fabric API on Fabric. Check [migration](CONFIG.md) before changing any credentials. On each server confirm SVC registers `svcvclink` once, both SVC adapter checks succeed and `/svcvc status` and `/svcvc fluxer status` respond.
 2. Test [Discord](SETUP.md) and [Fluxer](FLUXER.md) separately, then together. Test Fluxer once with discovery and once with explicit API and gateway URLs. Check `/svcvc status` and `/svcvc fluxer status` after reload.
 3. Join with a normal SVC client. Create a group and confirm the matching channel appears under the intended category. Verify a bot joins with your nickname. Join the channel with a separate human account.
 4. Speak in both directions. Check individual volume sliders, speaking rings, silence, and the absence of bot echoes. Whispers and speech in other groups must not reach this call.

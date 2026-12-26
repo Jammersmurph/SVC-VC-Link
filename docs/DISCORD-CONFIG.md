@@ -2,7 +2,7 @@
 
 For a beginner walkthrough, start with the [step-by-step setup guide](SETUP.md).
 
-The NeoForge mod creates `config/svcvclink.json` on first startup. This example shows only the `discord` section. Keep `fluxer` and `presence` alongside it.
+The server mod creates `config/svcvclink.json` on first startup on both loaders. This example shows only the `discord` section. Keep `fluxer` and `presence` alongside it.
 
 ```json
 {
@@ -69,7 +69,7 @@ Disable the bridge before editing its destination. Destination changes are
 blocked while owned channel mappings remain: clean up groups in the old
 destination first, rather than orphaning channels or silently changing access.
 JSON edits preserve tokens and internal ownership mappings; enabled/capacity
-changes are saved through NeoForge's server configuration. Settings and bot
+changes are saved in the same private JSON file. Settings and bot
 pool changes take effect without a Minecraft restart.
 
 ## Discord setup

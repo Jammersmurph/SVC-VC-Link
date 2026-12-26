@@ -1,5 +1,18 @@
 # SVC-VC Link runtime packaging
 
+## Universal server JAR
+
+Follow the [build and verification steps](TESTING.md). Publish only the JAR under
+`minecraft/fabric/build/universal/`. The two `build/libs/` directories contain
+intermediate builds.
+
+The NeoForge base uses Mojang names. Loom compiles the shared sources under
+`org.createvc.fabricbridge` and remaps that copy to Fabric intermediary names.
+Each loader selects its own entry point, SVC registration and mixin configuration.
+Both use the same native transport and nested libraries in `META-INF/jarjar/`.
+`verifyUniversal` checks both dependency lists and entry points. The final
+runtime probe tests the packaged audio libraries, not a live call.
+
 ## Fluxer
 
 On Linux x86-64, Gradle builds `minecraft/fluxvoice` with Go 1.26.8+ and GCC as a shared library. `processResources` embeds `linux-x86-64/libfluxvoice.so` in the mod. Minecraft supplies JNA. The mod loads the library when Fluxer is enabled; no Go installation or separate process is required at runtime. Other build hosts omit the library.
