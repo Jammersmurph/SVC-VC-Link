@@ -34,6 +34,7 @@ final class FluxerBridge implements AutoCloseable {
     private volatile Map<UUID, List<DiscordPresenceTracker.Participant>> people = Map.of();
     private volatile boolean closed, haveSnapshot;
     private volatile String state = "starting";
+    private volatile long received, filtered, noTarget, sent, audioErrors;
     private FluxerConfig.Endpoints endpoints;
     private FluxerGateway.Voice voice;
     private final byte[] packet = new byte[1510];
@@ -64,7 +65,9 @@ final class FluxerBridge implements AutoCloseable {
             }
         }, 0, 3, TimeUnit.SECONDS);
         audio.scheduleWithFixedDelay(() -> {
-            try { drain(); } catch (RuntimeException error) { state = "audio failed"; }
+            try { drain(); } catch (RuntimeException error) {
+                if (++audioErrors == 1) System.err.println("[SVC-VC Link] Fluxer receive failed: " + error.getClass().getSimpleName());
+            }
         }, 10, 10, TimeUnit.MILLISECONDS);
     }
 
@@ -77,7 +80,9 @@ final class FluxerBridge implements AutoCloseable {
     String status() {
         return "Fluxer: " + state + "; " + bots.stream().filter(b -> !b.closed && b.user != null).count()
                 + "/" + capacity() + " gateways ready, " + bots.stream().filter(b -> b.handle != 0).count()
-                + " voice connections.";
+                + " voice connections, " + people.values().stream().mapToInt(List::size).sum()
+                + " human participants. Fluxer → Minecraft frames: received=" + received
+                + ", filtered=" + filtered + ", no target=" + noTarget + ", sent=" + sent + ", errors=" + audioErrors;
     }
 
     private JsonObject request(String method, String resource, JsonObject body) throws IOException, InterruptedException {
@@ -335,19 +340,30 @@ final class FluxerBridge implements AutoCloseable {
                 int n = voice.FluxRead(handle,packet,packet.length);
                 if (n < 0) { route.bot.close(); break; }
                 if (n <= 8) break;
-                String user = "fluxer:" + ByteBuffer.wrap(packet).getLong();
-                if (!route.channel.equals(occupants.get(user.substring(7))) || members.stream().noneMatch(p -> p.id().equals(user))) continue;
+                received++;
+                String speaker = Long.toString(ByteBuffer.wrap(packet).getLong());
+                String user = "fluxer:" + speaker;
+                if (!route.channel.equals(occupants.get(speaker)) || members.stream().noneMatch(p -> p.id().equals(user))) {
+                    filtered++;
+                    continue;
+                }
                 UUID id = VirtualDiscordRoster.memberId(route.group,user);
+                if (streams.containsKey(id) && streams.get(id).isClosed()) streams.remove(id);
                 var channel = streams.computeIfAbsent(id, api::createStaticAudioChannel);
-                if (channel == null) continue;
+                if (channel == null) { noTarget++; continue; }
                 channel.setBypassGroupIsolation(true);
                 channel.clearTargets();
-                VoicechatIntegration.snapshot().forEach((player, group) -> {
-                    if (!group.equals(route.group)) return;
-                    var connection = api.getConnectionOf(player);
-                    if (connection != null && connection.isConnected()) channel.addTarget(connection);
-                });
+                boolean targeted = false;
+                for (var player : VoicechatIntegration.snapshot().entrySet()) {
+                    if (!route.group.equals(player.getValue())) continue;
+                    var connection = api.getConnectionOf(player.getKey());
+                    if (connection == null || !connection.isConnected()) continue;
+                    channel.addTarget(connection);
+                    targeted = true;
+                }
+                if (!targeted) { noTarget++; continue; }
                 channel.send(Arrays.copyOfRange(packet,8,n));
+                sent++;
                 presence.markSpeaking(route.group,user,System.nanoTime());
             }
         }

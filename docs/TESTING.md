@@ -21,3 +21,5 @@ This runs Java tests, builds the mod and checks [packaged dependencies](PACKAGIN
 6. Leave Minecraft first. Check retention while a human stays in voice, then leave voice and verify channel cleanup and bot reuse. Repeat after a gateway reconnect.
 
 Report the build commit, platform, provider, and observed results. Remove tokens, voice grants and private server details from logs. A gateway READY event alone does not verify voice.
+
+For Fluxer → Minecraft, run `/svcvc fluxer status` before and after a separate human speaks in the matched channel. Compare the counts within one bridge session. `received` counts decoded transport frames reaching Java, `filtered` counts frames rejected by the channel and human roster checks, `no target` means no usable SVC channel or connected group member, and `sent` counts submissions to SVC, not confirmed playback. Check `errors` for receive exceptions.

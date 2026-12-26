@@ -71,7 +71,7 @@ def nest = tasks.register('nestBridgeLibraries') {
 processResources {
     from(nest) { into 'META-INF/jarjar' }
     from(zipTree(baseJar)) {
-        include 'META-INF/LICENSE', 'META-INF/NOTICE', 'META-INF/THIRD-PARTY-NOTICES.md', 'META-INF/licenses/**',
+        include 'META-INF/LICENCE.md', 'META-INF/NOTICE', 'META-INF/THIRD-PARTY-NOTICES.md', 'META-INF/licenses/**',
                 '**/*.so', 'svcvc.png'
     }
     from(zipTree(baseJar)) {

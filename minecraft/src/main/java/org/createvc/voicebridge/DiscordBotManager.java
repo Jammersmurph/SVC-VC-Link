@@ -66,7 +66,8 @@ public final class DiscordBotManager implements AutoCloseable {
                 try {
                     var daveFactory = new NativeDaveFactory();
                     client = JDABuilder.createLight(token, GatewayIntent.GUILD_VOICE_STATES, GatewayIntent.GUILD_MEMBERS)
-                            .setActivity(net.dv8tion.jda.api.entities.Activity.playing("SVC-VC Link"))
+                            .setActivity(net.dv8tion.jda.api.entities.Activity.playing("SVC-VC Link")
+                                    .withState(BotProfiles.WEBSITE))
                             .setAudioModuleConfig(new AudioModuleConfig()
                                     .withDaveSessionFactory(new LDJDADaveSessionFactory(daveFactory)))
                             // JDA requires voice-state/member caching to decode individual/combined receive audio.

@@ -13,10 +13,9 @@ import java.util.concurrent.*;
 
 /** Guild-local profiles only. Voice and nickname changes never wait on this worker. */
 final class BotProfiles implements AutoCloseable {
-    static final String NOTICE = "The bridge manages this bot's community avatar and bio on startup, including project links.";
-    static final String BIO = "Powered by SVC-VC Link • Minecraft Simple Voice Chat\n"
-            + "Setup: https://jammersmurph.github.io/svc-vc/\n"
-            + "Modrinth search: https://modrinth.com/mods?q=SVC-VC%20Link";
+    static final String NOTICE = "The bridge manages this bot's community avatar and bio on startup, including the project website.";
+    static final String WEBSITE = "https://jammersmurph.github.io/svc-vc/";
+    static final String BIO = "SVC-VC Link • Minecraft voice chat for Discord and Fluxer\n" + WEBSITE;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory());
     private final Set<String> checked = ConcurrentHashMap.newKeySet();
     private final HttpClient client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10))
@@ -93,7 +92,7 @@ final class BotProfiles implements AutoCloseable {
     private JsonObject request(String url, String token, JsonObject body) throws IOException, InterruptedException {
         var builder = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15))
                 .header("Authorization","Bot " + token).header("User-Agent",url.startsWith("https://discord.com/")
-                        ? "DiscordBot (https://jammersmurph.github.io/svc-vc/, 0.1)" : "SVC-VC Link/0.1");
+                        ? "DiscordBot (" + WEBSITE + ", 0.1)" : "SVC-VC Link/0.1");
         if (body != null) builder.header("Content-Type","application/json")
                 .method("PATCH",HttpRequest.BodyPublishers.ofString(body.toString()));
         var result = client.send(builder.build(),HttpResponse.BodyHandlers.ofString());

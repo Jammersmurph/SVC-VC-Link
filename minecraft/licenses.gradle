@@ -43,7 +43,7 @@ def collectVoiceNotices = tasks.register('collectVoiceNotices') {
     }
 }
 
-def texts = ['LICENSE', 'NOTICE', 'THIRD-PARTY-NOTICES.md']
+def texts = ['LICENCE.md', 'NOTICE', 'THIRD-PARTY-NOTICES.md']
 tasks.named('processResources') {
     from('..') { include texts; into 'META-INF' }
     from('../licenses') { into 'META-INF/licenses' }

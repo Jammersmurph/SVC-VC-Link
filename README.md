@@ -1,6 +1,6 @@
 # <img src="minecraft/src/main/resources/svcvc.png" alt="" width="56" height="56"> SVC-VC Link
 
-**License:** [PolyForm Shield 1.0.0](LICENSE) · [Required notice](NOTICE) · [Third-party software](THIRD-PARTY-NOTICES.md)
+**Licence:** [PolyForm Shield 1.0.0](LICENCE.md) · [Required notice](NOTICE) · [Third-party software](THIRD-PARTY-NOTICES.md)
 
 The license permits use, modification and redistribution for noncompeting purposes, subject to its terms. It is not an open-source license. See the full license for the scope of the noncompete and the exceptions.
 
