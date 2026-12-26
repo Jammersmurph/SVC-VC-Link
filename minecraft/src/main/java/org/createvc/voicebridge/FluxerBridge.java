@@ -2,7 +2,6 @@ package org.createvc.voicebridge;
 
 import com.google.gson.*;
 import de.maxhenkel.voicechat.api.VoicechatServerApi;
-import de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel;
 import java.io.IOException;
 import java.net.URI;
 import java.net.http.*;
@@ -28,13 +27,13 @@ final class FluxerBridge implements AutoCloseable {
     private final Map<String, String> occupants = new ConcurrentHashMap<>();
     private final Map<String, Optional<DiscordPresenceTracker.Participant>> users = new HashMap<>();
     private final Map<UUID, String> policies = new HashMap<>();
-    private final Map<UUID, StaticAudioChannel> streams = new HashMap<>();
+    private final Map<UUID, FluxerPlayback> streams = new HashMap<>();
     private final List<FluxerGateway> bots = new CopyOnWriteArrayList<>();
     private volatile Map<UUID, Route> routes = Map.of();
     private volatile Map<UUID, List<DiscordPresenceTracker.Participant>> people = Map.of();
     private volatile boolean closed, haveSnapshot;
     private volatile String state = "starting";
-    private volatile long received, filtered, noTarget, sent, audioErrors;
+    private volatile long received, filtered, noTarget, sent, audioErrors, decoded, invalid;
     private FluxerConfig.Endpoints endpoints;
     private FluxerGateway.Voice voice;
     private final byte[] packet = new byte[1510];
@@ -82,7 +81,8 @@ final class FluxerBridge implements AutoCloseable {
                 + "/" + capacity() + " gateways ready, " + bots.stream().filter(b -> b.handle != 0).count()
                 + " voice connections, " + people.values().stream().mapToInt(List::size).sum()
                 + " human participants. Fluxer → Minecraft frames: received=" + received
-                + ", filtered=" + filtered + ", no target=" + noTarget + ", sent=" + sent + ", errors=" + audioErrors;
+                + ", filtered=" + filtered + ", no target=" + noTarget + ", decoded=" + decoded
+                + ", invalid Opus=" + invalid + ", speech sent=" + sent + ", errors=" + audioErrors;
     }
 
     private JsonObject request(String method, String resource, JsonObject body) throws IOException, InterruptedException {
@@ -97,7 +97,7 @@ final class FluxerBridge implements AutoCloseable {
     private JsonObject sendRequest(int slot, String method, String resource, JsonObject body) throws IOException, InterruptedException {
         boolean discovery = endpoints == null;
         var builder = HttpRequest.newBuilder(URI.create((discovery ? config.instance : endpoints.api()) + resource))
-                .timeout(Duration.ofSeconds(15)).header("User-Agent", "SVC-VC Link/0.2.0 (Fluxer bot)");
+                .timeout(Duration.ofSeconds(15)).header("User-Agent", "SVC-VC Link/0.2.1 (Fluxer bot)");
         if (!discovery) builder.header("Authorization", "Bot " + config.botTokens.get(slot));
         if (body != null) builder.header("Content-Type", "application/json");
         var response = http.send(builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
@@ -142,7 +142,10 @@ final class FluxerBridge implements AutoCloseable {
     }
 
     private void reconcile() throws IOException, InterruptedException {
-        if (voice == null) voice = FluxerGateway.Voice.load();
+        if (voice == null) {
+            OpusRuntime.ensureDecoderAvailable();
+            voice = FluxerGateway.Voice.load();
+        }
         if (endpoints == null) endpoints = config.apiUrl.isEmpty()
                 ? FluxerConfig.Endpoints.discover(request("GET","/.well-known/fluxer",null))
                 : FluxerConfig.Endpoints.explicit(config.apiUrl, config.gatewayUrl);
@@ -237,7 +240,6 @@ final class FluxerBridge implements AutoCloseable {
             }
         }
         if (closed) return;
-        routes = Map.of();
         for (var bot : bots) {
             Route route = next.values().stream().filter(r -> r.bot == bot).findFirst().orElse(null);
             bot.assign(route == null ? null : route.channel, route != null && route.receive);
@@ -319,7 +321,7 @@ final class FluxerBridge implements AutoCloseable {
     }
 
     synchronized void setApi(VoicechatServerApi next) {
-        streams.values().forEach(StaticAudioChannel::clearTargets);
+        streams.values().forEach(FluxerPlayback::close);
         streams.clear();
         api = next;
     }
@@ -348,10 +350,15 @@ final class FluxerBridge implements AutoCloseable {
                     continue;
                 }
                 UUID id = VirtualDiscordRoster.memberId(route.group,user);
-                if (streams.containsKey(id) && streams.get(id).isClosed()) streams.remove(id);
-                var channel = streams.computeIfAbsent(id, api::createStaticAudioChannel);
-                if (channel == null) { noTarget++; continue; }
-                channel.setBypassGroupIsolation(true);
+                var playback = streams.get(id);
+                if (playback == null || playback.channel.isClosed()) {
+                    if (playback != null) streams.remove(id).close();
+                    var output = api.createStaticAudioChannel(id);
+                    if (output == null) { noTarget++; continue; }
+                    playback = new FluxerPlayback(output, api.createEncoder());
+                    streams.put(id, playback);
+                }
+                var channel = playback.channel;
                 channel.clearTargets();
                 boolean targeted = false;
                 for (var player : VoicechatIntegration.snapshot().entrySet()) {
@@ -361,13 +368,27 @@ final class FluxerBridge implements AutoCloseable {
                     channel.addTarget(connection);
                     targeted = true;
                 }
-                if (!targeted) { noTarget++; continue; }
-                channel.send(Arrays.copyOfRange(packet,8,n));
-                sent++;
-                presence.markSpeaking(route.group,user,System.nanoTime());
+                if (!targeted) { noTarget++; playback.finish(); continue; }
+                long now = System.nanoTime();
+                System.arraycopy(packet, 8, packet, 0, n - 8);
+                int frames = playback.accept(packet, n - 8, now);
+                if (frames < 0) { invalid++; continue; }
+                decoded++;
+                if (frames > 0) {
+                    sent += frames;
+                    presence.markSpeaking(route.group,user,now);
+                }
             }
         }
-        streams.keySet().removeIf(id -> !live.contains(id));
+        long now = System.nanoTime();
+        streams.entrySet().removeIf(entry -> {
+            if (live.contains(entry.getKey())) {
+                entry.getValue().flushIfIdle(now);
+                return false;
+            }
+            entry.getValue().close();
+            return true;
+        });
     }
 
     @Override public void close() {

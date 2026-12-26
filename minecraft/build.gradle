@@ -4,7 +4,7 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.+'
 }
 group = 'org.createvc'
-version = '0.2.0'
+version = '0.2.1'
 base { archivesName = 'svc-vc-link' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge { version = '21.1.256' }
@@ -223,7 +223,7 @@ tasks.register('verifyPackagedRuntime', JavaExec) {
         def platform = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.findAll {
             it.moduleVersion.id.group in platformGroups
         }.collect { it.file.absolutePath }
-        def target = project.hasProperty('universal') ? fileTree('fabric/build/universal').matching { include '*.jar' }.singleFile :
+        def target = project.hasProperty('universal') ? file("fabric/build/universal/SVC-VC-Link-1.21.1-${version}.jar") :
                 tasks.named('jar').get().archiveFile.get().asFile
         args = [target.absolutePath] + platform
     }

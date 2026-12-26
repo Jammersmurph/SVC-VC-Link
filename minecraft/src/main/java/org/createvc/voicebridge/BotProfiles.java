@@ -92,7 +92,7 @@ final class BotProfiles implements AutoCloseable {
     private JsonObject request(String url, String token, JsonObject body) throws IOException, InterruptedException {
         var builder = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15))
                 .header("Authorization","Bot " + token).header("User-Agent",url.startsWith("https://discord.com/")
-                        ? "DiscordBot (" + WEBSITE + ", 0.2.0)" : "SVC-VC Link/0.2.0");
+                        ? "DiscordBot (" + WEBSITE + ", 0.2.1)" : "SVC-VC Link/0.2.1");
         if (body != null) builder.header("Content-Type","application/json")
                 .method("PATCH",HttpRequest.BodyPublishers.ofString(body.toString()));
         var result = client.send(builder.build(),HttpResponse.BodyHandlers.ofString());

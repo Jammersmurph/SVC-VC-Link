@@ -2,7 +2,7 @@
 
 Connect Minecraft [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat) groups to **Discord**, **Fluxer**, or both. The server creates matching voice channels. Players see who’s talking and adjust individual volumes in their usual group screen.
 
-**[Download 0.2.0](https://github.com/Jammersmurph/SVC-VC-Link/releases/latest) · [Website](https://jammersmurph.github.io/svc-vc/) · [Support](https://github.com/Jammersmurph/svc-vc/issues)**
+**[Download 0.2.1](https://github.com/Jammersmurph/SVC-VC-Link/releases/latest) · [Website](https://jammersmurph.github.io/svc-vc/) · [Support](https://github.com/Jammersmurph/svc-vc/issues)**
 
 ## Get started
 
@@ -12,4 +12,4 @@ Connect Minecraft [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-c
 
 Keep `config/svcvclink.json` private. [Upgrading from SVC-DVC-Link?](docs/CONFIG.md)
 
-[Release notes](docs/RELEASE-0.2.0.md) · [Build and test](docs/TESTING.md) · [PolyForm Shield 1.0.0](LICENCE.md) · [Required notice](NOTICE) · [Third-party notices](THIRD-PARTY-NOTICES.md)
+[Release notes](docs/RELEASE-0.2.1.md) · [Build and test](docs/TESTING.md) · [PolyForm Shield 1.0.0](LICENCE.md) · [Required notice](NOTICE) · [Third-party notices](THIRD-PARTY-NOTICES.md)
