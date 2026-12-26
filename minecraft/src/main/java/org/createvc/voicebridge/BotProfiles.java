@@ -15,7 +15,7 @@ import java.util.concurrent.*;
 final class BotProfiles implements AutoCloseable {
     static final String NOTICE = "The bridge manages this bot's community avatar and bio on startup, including project links.";
     static final String BIO = "Powered by SVC-VC Link • Minecraft Simple Voice Chat\n"
-            + "GitHub: https://github.com/Jammersmurph/SVC-VC-Link\n"
+            + "Setup: https://jammersmurph.github.io/svc-vc/\n"
             + "Modrinth search: https://modrinth.com/mods?q=SVC-VC%20Link";
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory());
     private final Set<String> checked = ConcurrentHashMap.newKeySet();
@@ -93,7 +93,7 @@ final class BotProfiles implements AutoCloseable {
     private JsonObject request(String url, String token, JsonObject body) throws IOException, InterruptedException {
         var builder = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15))
                 .header("Authorization","Bot " + token).header("User-Agent",url.startsWith("https://discord.com/")
-                        ? "DiscordBot (https://github.com/Jammersmurph/SVC-VC-Link, 0.1)" : "SVC-VC Link/0.1");
+                        ? "DiscordBot (https://jammersmurph.github.io/svc-vc/, 0.1)" : "SVC-VC Link/0.1");
         if (body != null) builder.header("Content-Type","application/json")
                 .method("PATCH",HttpRequest.BodyPublishers.ofString(body.toString()));
         var result = client.send(builder.build(),HttpResponse.BodyHandlers.ofString());

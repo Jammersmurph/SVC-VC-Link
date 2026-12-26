@@ -88,8 +88,10 @@ public final class DiscordBotManager implements AutoCloseable {
                             })
                             .build();
                     client.awaitReady();
-                    if (!guildId.isBlank() && client.getGuildById(guildId) != null)
+                    if (!guildId.isBlank() && client.getGuildById(guildId) != null) {
                         profiles.schedule("https://discord.com/api/v10",guildId,client.getSelfUser().getId(),token,false);
+                        refreshNickname(identitySlot,client.getGuildById(guildId),false);
+                    }
                     synchronized (clients) { clients.add(client); }
                     started++;
                 } catch (Exception exception) {
@@ -193,23 +195,45 @@ public final class DiscordBotManager implements AutoCloseable {
             String playerName = inVoice ? assignedPlayerNames.get(key) : null;
             BotNicknameLease lease = nicknameLeases.get(key);
             if (lease == null) {
-                if (playerName == null) return;
-                lease = new BotNicknameLease(guild.getSelfMember().getNickname());
+                var journal = journal(guild);
+                try {
+                    if (journal.pending()) lease = BotNicknameLease.recover(journal.original());
+                    else if (playerName != null) lease = new BotNicknameLease(guild.getSelfMember().getNickname());
+                    else return;
+                } catch (java.io.IOException e) {
+                    System.err.println("[SVC-VC Link] Unable to read original Discord nickname.");
+                    return;
+                }
                 nicknameLeases.put(key, lease);
             }
             queueNickname(guild, slot, lease, playerName);
         }
     }
 
-    private static void queueNickname(Guild guild, int slot, BotNicknameLease lease, String playerName) {
+    private static NicknameJournal journal(Guild guild) {
+        return new NicknameJournal("discord",guild.getId(),guild.getSelfMember().getId());
+    }
+
+    private void queueNickname(Guild guild, int slot, BotNicknameLease lease, String playerName) {
         lease.assign(playerName).ifPresent(update -> {
             try {
-                guild.getSelfMember().getManager().setNickname(update.nickname()).queue(ignored -> {}, failure -> {
+                var journal = journal(guild);
+                if (playerName != null) journal.remember(lease.original());
+                guild.getSelfMember().getManager().setNickname(update.nickname()).queue(ignored -> {
+                    if (playerName != null) return;
+                    synchronized (clients) {
+                        if (!lease.isCurrent(update) || closed) return;
+                        try {
+                            journal.restored();
+                            nicknameLeases.remove(new NicknameKey(slot,guild.getId()),lease);
+                        } catch (java.io.IOException e) { lease.failed(update); }
+                    }
+                }, failure -> {
                     lease.failed(update);
                     System.err.println("[SVC-VC Link] Nickname update failed for bot slot " + (slot + 1)
                             + "; check Change Nickname permission.");
                 });
-            } catch (RuntimeException exception) {
+            } catch (RuntimeException | java.io.IOException exception) {
                 lease.failed(update);
                 System.err.println("[SVC-VC Link] Unable to request nickname update for bot slot " + (slot + 1)
                         + "; check Change Nickname permission.");

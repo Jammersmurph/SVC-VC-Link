@@ -13,6 +13,15 @@ final class BotNicknameLease {
 
     BotNicknameLease(String original) { this.original = original; this.requested = original; }
 
+    static BotNicknameLease recover(String original) {
+        var lease = new BotNicknameLease(original);
+        lease.valid = false;
+        return lease;
+    }
+
+    synchronized boolean isCurrent(Update update) { return revision == update.revision(); }
+    String original() { return original; }
+
     synchronized Optional<Update> assign(String playerName) {
         String next = playerName == null ? original : playerName;
         if (valid && Objects.equals(next, requested)) return Optional.empty();

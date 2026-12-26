@@ -6,6 +6,8 @@ license="All Rights Reserved"
 modId="svcvclink"
 version="0.1.0"
 displayName="SVC-VC Link"
+displayURL="https://jammersmurph.github.io/svc-vc/"
+logoFile="svcvc.png"
 description='''Server-side Simple Voice Chat bridge for Discord and Fluxer.'''
 
 [[mixins]]

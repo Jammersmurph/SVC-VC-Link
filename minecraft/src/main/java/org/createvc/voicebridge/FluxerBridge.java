@@ -20,7 +20,8 @@ final class FluxerBridge implements AutoCloseable {
     private final BotProfiles profiles = new BotProfiles();
     private final DiscordPresenceTracker presence;
     volatile Map<UUID,String> playerNames = Map.of();
-    private final Map<Integer,String> originalNames = new HashMap<>(), appliedNames = new HashMap<>();
+    private final Map<Integer,NicknameJournal> nicknames = new ConcurrentHashMap<>();
+    private final Map<Integer,String> appliedNames = new HashMap<>();
     private final GroupIdentityCoordinator identities;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
     private final ScheduledExecutorService control = executor("control"), timer = executor("heartbeat"), audio = executor("audio");
@@ -58,6 +59,8 @@ final class FluxerBridge implements AutoCloseable {
                 String reason = "sync failed (" + failure.getClass().getSimpleName() + ")";
                 if (!state.equals(reason)) System.err.println("[SVC-VC Link] Fluxer " + reason + "; retrying.");
                 state = reason;
+            } finally {
+                if (!closed && endpoints != null) updateNicknames();
             }
         }, 0, 3, TimeUnit.SECONDS);
         audio.scheduleWithFixedDelay(() -> {
@@ -83,6 +86,10 @@ final class FluxerBridge implements AutoCloseable {
 
     private JsonObject request(int slot, String method, String resource, JsonObject body) throws IOException, InterruptedException {
         if (closed) throw new InterruptedException();
+        return sendRequest(slot,method,resource,body);
+    }
+
+    private JsonObject sendRequest(int slot, String method, String resource, JsonObject body) throws IOException, InterruptedException {
         boolean discovery = endpoints == null;
         var builder = HttpRequest.newBuilder(URI.create((discovery ? config.instance : endpoints.api()) + resource))
                 .timeout(Duration.ofSeconds(15)).header("User-Agent", "SVC-VC Link/0.1 (Fluxer bot)");
@@ -233,21 +240,31 @@ final class FluxerBridge implements AutoCloseable {
         routes = Map.copyOf(next);
         state = "ready; waiting for capacity: " + assignments.unassignedPlayers();
         VoicechatIntegration.cleanupRetainedGroups();
+    }
+
+    private void updateNicknames() {
+        var membership = VoicechatIntegration.snapshot();
         for (int slot = 0; slot < bots.size(); slot++) {
             var bot = bots.get(slot);
-            String name = next.entrySet().stream().filter(e -> e.getValue().bot == bot)
+            if (bot.user == null) continue;
+            var journal = nicknames.computeIfAbsent(slot, ignored ->
+                    new NicknameJournal(endpoints.api(),config.guildId,bot.user));
+            String name = bot.closed || bot.handle == 0 ? null : routes.entrySet().stream()
+                    .filter(e -> e.getValue().bot == bot && e.getValue().group.equals(membership.get(e.getKey())))
                     .map(e -> playerNames.get(e.getKey())).filter(Objects::nonNull).findFirst().orElse(null);
-            if (Objects.equals(appliedNames.get(slot), name)) continue;
+            if (name == null ? !journal.pending() : name.equals(appliedNames.get(slot))) continue;
             String endpoint = "/guilds/" + config.guildId + "/members/@me";
             try {
-                if (!originalNames.containsKey(slot)) originalNames.put(slot,text(request(slot,"GET",endpoint,null),"nick"));
-                String nick = name == null ? originalNames.get(slot) : name;
+                if (!journal.pending()) journal.remember(text(request(slot,"GET",endpoint,null),"nick"));
                 var change = new JsonObject();
-                change.addProperty("nick", nick.isEmpty() ? null : nick);
+                change.addProperty("nick", name == null ? journal.original() : name);
                 request(slot,"PATCH",endpoint,change);
                 appliedNames.put(slot,name);
-                if (name == null) originalNames.remove(slot);
-            } catch (IOException unavailable) { state = "voice active; nickname update failed"; }
+                if (name == null) journal.restored();
+            } catch (InterruptedException stopped) {
+                Thread.currentThread().interrupt();
+                return;
+            } catch (IOException | RuntimeException unavailable) { state = "nickname update failed"; }
         }
     }
 
@@ -345,6 +362,26 @@ final class FluxerBridge implements AutoCloseable {
         timer.shutdownNow();
         bots.forEach(FluxerGateway::close);
         setApi(null);
+        // Best effort on shutdown. Unconfirmed restores remain journaled for next startup.
+        try {
+            control.awaitTermination(1,TimeUnit.SECONDS);
+            var restores = nicknames.entrySet().stream().filter(e -> e.getValue().pending())
+                    .map(e -> CompletableFuture.runAsync(() -> {
+                        try {
+                            var body = new JsonObject();
+                            body.addProperty("nick",e.getValue().original());
+                            sendRequest(e.getKey(),"PATCH","/guilds/" + config.guildId + "/members/@me",body);
+                            e.getValue().restored();
+                        } catch (Exception unavailable) {
+                            System.err.println("[SVC-VC Link] Fluxer nickname restore pending for next startup.");
+                        }
+                    },Thread::startVirtualThread)).toArray(CompletableFuture[]::new);
+            CompletableFuture.allOf(restores).get(3,TimeUnit.SECONDS);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+        } catch (TimeoutException | ExecutionException unavailable) {
+            System.err.println("[SVC-VC Link] Fluxer nickname restore pending for next startup.");
+        }
         http.shutdownNow();
     }
 }
