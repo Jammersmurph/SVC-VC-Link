@@ -531,7 +531,7 @@ public final class SvcVcLink {
             discordVoiceRevision.incrementAndGet();
             scheduleAutomaticSync();
         });
-        bots.start(data.botTokens, BridgeConfig.settings().maxIdentities).whenComplete((count, error) -> {
+        bots.start(data.botTokens, BridgeConfig.settings().maxIdentities, data.guildId).whenComplete((count, error) -> {
             if (error != null) System.err.println("[SVC-VC Link] Discord gateway startup failed.");
             else {
                 System.out.println("[SVC-VC Link] Initialized " + count

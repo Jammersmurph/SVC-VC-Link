@@ -40,6 +40,7 @@ public final class BotCommands {
                                 .executes(context -> {
                                     CommandSourceStack source = context.getSource();
                                     String token = StringArgumentType.getString(context, "token");
+                                    source.sendSuccess(() -> Component.literal(BotProfiles.NOTICE),false);
                                     source.sendSuccess(() -> Component.literal("Validating bot with Discord; token hidden."), false);
                                     DiscordBotSetup.validate(token).whenComplete((application, error) -> source.getServer().execute(() -> {
                                         if (error != null) {

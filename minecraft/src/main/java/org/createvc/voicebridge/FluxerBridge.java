@@ -17,6 +17,7 @@ import static org.createvc.voicebridge.FluxerGateway.text;
 final class FluxerBridge implements AutoCloseable {
     private final Path path;
     private final FluxerConfig config;
+    private final BotProfiles profiles = new BotProfiles();
     private final DiscordPresenceTracker presence;
     volatile Map<UUID,String> playerNames = Map.of();
     private final Map<Integer,String> originalNames = new HashMap<>(), appliedNames = new HashMap<>();
@@ -154,6 +155,8 @@ final class FluxerBridge implements AutoCloseable {
             return;
         }
         if (!haveSnapshot || bots.stream().anyMatch(b -> b.user == null)) { state = "waiting for guild voice state"; return; }
+        for (int slot = 0; slot < bots.size(); slot++)
+            profiles.schedule(endpoints.api(),config.guildId,bots.get(slot).user,config.botTokens.get(slot),true);
         var groups = VoicechatIntegration.groupSnapshot();
         var assignments = identities.reconcile(VoicechatIntegration.snapshot());
         Map<UUID,List<GroupIdentityCoordinator.Assignment>> active = new HashMap<>();
@@ -336,6 +339,7 @@ final class FluxerBridge implements AutoCloseable {
 
     @Override public void close() {
         closed = true;
+        profiles.close();
         control.shutdownNow();
         audio.shutdownNow();
         timer.shutdownNow();

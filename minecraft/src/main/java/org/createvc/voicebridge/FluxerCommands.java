@@ -65,6 +65,7 @@ final class FluxerCommands {
             var cfg = FluxerConfig.load(path);
             if (slot > cfg.botTokens.size()) return error(source,"No Fluxer bot in that slot.");
             String token = slot == 0 ? supplied : cfg.botTokens.get(slot - 1);
+            if (slot == 0) say(source,BotProfiles.NOTICE);
             if (slot == 0 && (cfg.botTokens.contains(token) || cfg.botTokens.size() >= 30))
                 return error(source,"Duplicate Fluxer token or full bot pool.");
             say(source,"Validating with Fluxer; token hidden.");

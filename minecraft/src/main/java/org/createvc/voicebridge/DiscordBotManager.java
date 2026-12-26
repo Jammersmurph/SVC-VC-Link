@@ -24,6 +24,7 @@ import java.util.concurrent.TimeUnit;
  * Each bot can temporarily adopt its leased Minecraft player's guild nickname.
  */
 public final class DiscordBotManager implements AutoCloseable {
+    private final BotProfiles profiles = new BotProfiles();
     public record AudioMetrics(long received, long sent, long dropped, int queued) {}
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
         Thread thread = new Thread(r, "svc-vc-discord-startup");
@@ -46,7 +47,7 @@ public final class DiscordBotManager implements AutoCloseable {
      * Starts bots asynchronously; never block the Minecraft server tick thread.
      * A failure does not print the credential or abort startup of other bots.
      */
-    public CompletableFuture<Integer> start(List<String> tokens, int maxBots) {
+    public CompletableFuture<Integer> start(List<String> tokens, int maxBots, String guildId) {
         if (maxBots < 1 || maxBots > 30) throw new IllegalArgumentException("maxBots must be 1–30");
         List<String> selected = List.copyOf(tokens.subList(0, Math.min(tokens.size(), maxBots)));
         return CompletableFuture.supplyAsync(() -> {
@@ -65,12 +66,17 @@ public final class DiscordBotManager implements AutoCloseable {
                 try {
                     var daveFactory = new NativeDaveFactory();
                     client = JDABuilder.createLight(token, GatewayIntent.GUILD_VOICE_STATES, GatewayIntent.GUILD_MEMBERS)
+                            .setActivity(net.dv8tion.jda.api.entities.Activity.playing("SVC-VC Link"))
                             .setAudioModuleConfig(new AudioModuleConfig()
                                     .withDaveSessionFactory(new LDJDADaveSessionFactory(daveFactory)))
                             // JDA requires voice-state/member caching to decode individual/combined receive audio.
                             .setMemberCachePolicy(MemberCachePolicy.VOICE)
                             .enableCache(CacheFlag.VOICE_STATE)
                             .addEventListeners(new net.dv8tion.jda.api.hooks.ListenerAdapter() {
+                                @Override public void onGuildJoin(net.dv8tion.jda.api.events.guild.GuildJoinEvent event) {
+                                    if (!closed && guildId.equals(event.getGuild().getId()))
+                                        profiles.schedule("https://discord.com/api/v10",guildId,event.getJDA().getSelfUser().getId(),token,false);
+                                }
                                 @Override public void onGuildVoiceUpdate(net.dv8tion.jda.api.events.guild.voice.GuildVoiceUpdateEvent event) {
                                     if (closed) return;
                                     if (event.getMember().getIdLong() == event.getJDA().getSelfUser().getIdLong()) {
@@ -82,6 +88,8 @@ public final class DiscordBotManager implements AutoCloseable {
                             })
                             .build();
                     client.awaitReady();
+                    if (!guildId.isBlank() && client.getGuildById(guildId) != null)
+                        profiles.schedule("https://discord.com/api/v10",guildId,client.getSelfUser().getId(),token,false);
                     synchronized (clients) { clients.add(client); }
                     started++;
                 } catch (Exception exception) {
@@ -295,6 +303,7 @@ public final class DiscordBotManager implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
+        profiles.close();
         executor.shutdownNow();
         synchronized (clients) {
             nicknameLeases.forEach((key, lease) -> {
