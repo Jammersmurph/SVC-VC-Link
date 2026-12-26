@@ -25,7 +25,7 @@ final class FluxerCommands {
 
     LiteralArgumentBuilder<CommandSourceStack> bots() {
         var cmd = Commands.literal("bot").executes(c -> {
-            say(c.getSource(),"Fluxer: list | invite <slot> | remove <slot>. Add tokens only in the server console.");
+            say(c.getSource(),"Fluxer: /svcvc fluxer bot list | invite <slot> | remove <slot>. Add tokens only in the server console.");
             return 1;
         });
         cmd.then(Commands.literal("add").requires(BotCommands::isConsole)
@@ -89,7 +89,39 @@ final class FluxerCommands {
     }
 
     LiteralArgumentBuilder<CommandSourceStack> config() {
-        var cmd = Commands.literal("config");
+        var cmd = Commands.literal("config").executes(c -> {
+            say(c.getSource(),"Fluxer: /svcvc fluxer config show | guild <id> | category <id> | enabled <true|false> "
+                    + "| maxBots <count> | privateRoles <list|add|remove|clear>. Set instance in the server console only. "
+                    + ConfigCommands.SHARED_HELP);
+            return 1;
+        });
+        cmd.then(Commands.literal("show").executes(c -> {
+            try {
+                var cfg = FluxerConfig.load(path);
+                var presence = BridgeConfig.settings();
+                say(c.getSource(),"Fluxer guild=" + (FluxerConfig.id(cfg.guildId) ? cfg.guildId : "")
+                        + "; category=" + (FluxerConfig.id(cfg.categoryId) ? cfg.categoryId : "")
+                        + "; enabled=" + cfg.enabled + "; maxBots=" + cfg.maxIdentities
+                        + "; configured bots=" + cfg.botTokens.size() + "; owned channels=" + cfg.channelMappings.size()
+                        + "; privateGroupRoleIds=" + cfg.privateGroupRoleIds.stream().filter(FluxerConfig::id).toList()
+                        + "; presenceMessages=" + presence.messages + "; presenceActionBar=" + presence.actionBar
+                        + "; presenceGroupList=" + presence.groupList);
+                return 1;
+            } catch (IOException | RuntimeException e) { return failure(c.getSource()); }
+        }));
+        cmd.then(ConfigCommands.privateRoles(c -> {
+            try {
+                var roles = FluxerConfig.load(path).privateGroupRoleIds.stream().filter(FluxerConfig::id).toList();
+                say(c.getSource(),"Fluxer private-group roles: " + roles + ". Administrators always have access.");
+                return 1;
+            } catch (IOException | RuntimeException e) { return failure(c.getSource()); }
+        }, (source,operation,roleId) -> {
+            try {
+                return apply(source,FluxerConfig.edit(path,cfg -> cfg.editPrivateRole(operation,roleId)));
+            } catch (IOException | RuntimeException e) {
+                return error(source,"Cannot save Fluxer private-group roles. Use a valid role ID, not @everyone.");
+            }
+        }));
         for (String field : List.of("instance","guild","category","enabled","maxBots")) {
             var setting = Commands.literal(field);
             // An operator must never be able to redirect existing credentials to another server.
@@ -104,7 +136,7 @@ final class FluxerCommands {
                 }
             })));
         }
-        return cmd;
+        return ConfigCommands.withPresence(cmd);
     }
 
     static void change(FluxerConfig cfg,String field,String value) {

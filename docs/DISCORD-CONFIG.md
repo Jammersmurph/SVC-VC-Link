@@ -30,19 +30,19 @@ The server mod creates `config/svcvclink.json` on first startup on both loaders.
 
 You do **not** configure player UUIDs, Discord member IDs, or channel member lists. The mod derives active players and their SVC groups from live Simple Voice Chat events, leases bot identities to those players, and derives each generated channel's bot permissions from those current assignments. Unprotected groups use the configured category's human permissions; protected groups use the staff-only policy below. Group join, leave, disconnect, and voice-server-stop events automatically trigger reconciliation. There is no `playerLinks` or `channelMembers` configuration.
 
-The mod attempts owner-only file permissions on POSIX systems. Never commit this file, share real tokens, or put tokens in logs. After editing, run `/svcvc reload` as an operator (permission level 3); a Minecraft restart is not required for token changes.
+The mod attempts owner-only file permissions on POSIX systems. Never commit this file, share real tokens, or put tokens in logs. After editing Discord settings, run `/svcvc discord reload` as an operator (permission level 3). Use `/svcvc reload` to reload both platforms.
 
 ## Bot setup commands
 
-- **Server console only:** `svcvc bot add <token>` validates the token with Discord,
+- **Server console only:** `svcvc discord bot add <token>` validates the token with Discord,
   saves it without changing the guild/category/channel mappings, restarts the
   gateways, and prints an invite link. Invalid tokens are not saved. This command
   is unavailable to players, command blocks and RCON.
-- **Operators (level 3):** `/svcvc bot list` lists one-based slots and gateway
+- **Operators (level 3):** `/svcvc discord bot list` lists one-based slots and gateway
   readiness without displaying tokens.
-- `/svcvc bot invite <slot>` validates an existing token and returns a clickable
+- `/svcvc discord bot invite <slot>` validates an existing token and returns a clickable
   invite URL, preselecting the configured guild. No token is included in the URL.
-- `/svcvc bot remove <slot>` removes a configured token and restarts gateways.
+- `/svcvc discord bot remove <slot>` removes a configured token and restarts Discord gateways.
   Later slots are renumbered. This does not kick the bot from Discord.
 
 **Security:** AMP and other console frontends may retain command input in logs
@@ -53,18 +53,18 @@ Minecraft chat, share screenshots of them, or paste tokens into support chats.
 A Discord administrator still has to open and approve each invite; the mod
 cannot automatically add accounts to a Discord guild. Enable **Server Members
 Intent** for each bot in the Developer Portal, approve the requested channel
-permissions, then run `/svcvc reload` after inviting. The bridge must be enabled
+permissions, then run `/svcvc discord reload` after inviting. Discord must be enabled
 and the guild/category configured as described below.
 
 ## In-game settings (operators, level 3)
 
-- `/svcvc config show` displays non-secret settings only.
-- `/svcvc config enabled false` disables the bridge and disconnects gateways.
-- `/svcvc config guild <server-id>` saves the guild; changing guild clears the
+- `/svcvc discord config show` displays non-secret settings only.
+- `/svcvc discord config enabled false` disables Discord and disconnects its gateways.
+- `/svcvc discord config guild <server-id>` saves the guild; changing guild clears the
   old category so it cannot accidentally target the wrong server.
-- `/svcvc config category <category-id>` selects where new group channels go.
-- `/svcvc config maxBots <count>` saves the active bot limit (positive integer).
-- `/svcvc config enabled true` saves the enabled state and restarts gateways.
+- `/svcvc discord config category <category-id>` selects where new group channels go.
+- `/svcvc discord config maxBots <count>` saves the active bot limit (positive integer).
+- `/svcvc discord config enabled true` saves the enabled state and restarts Discord gateways.
 
 Disable the bridge before editing its destination. Destination changes are
 blocked while owned channel mappings remain: clean up groups in the old
@@ -78,10 +78,10 @@ pool changes take effect without a Minecraft restart.
 1. Create a dedicated test Discord server and a category for generated voice channels.
 2. Enable the Server Members Intent for each bot application in the Discord Developer Portal.
 3. Invite the bot accounts to the test server.
-4. Grant the channel-management bot **Manage Channels**, **Manage Permissions**, and **View Channels**. Bot identities also need voice **Connect/Speak** and **Change Nickname**. Approve a fresh `/svcvc bot invite <slot>` link if an existing bot lacks the nickname permission.
+4. Grant the channel-management bot **Manage Channels**, **Manage Permissions**, and **View Channels**. Bot identities also need voice **Connect/Speak** and **Change Nickname**. Approve a fresh `/svcvc discord bot invite <slot>` link if an existing bot lacks the nickname permission.
 5. Configure the category permissions for the Discord members who should be able to join generated channels. The mod inherits human visibility/connect permissions from this category and adds explicit access for its bot identities.
 6. Copy the server ID and category ID with Discord Developer Mode enabled into the JSON configuration.
-7. Run `/svcvc config enabled true` to save the enabled setting and start the bridge.
+7. Run `/svcvc discord config enabled true` to save the enabled setting and start Discord.
 
 ## Password-protected groups → private channels
 
@@ -98,19 +98,19 @@ Enable Discord Developer Mode, right-click a staff role in Server Settings → R
 and copy its role ID. Operators (permission level 3) can configure access in-game:
 
 ```text
-/svcvc config privateRoles list
-/svcvc config privateRoles add 123456789012345678
-/svcvc config privateRoles remove 123456789012345678
-/svcvc config privateRoles clear
+/svcvc discord config privateRoles list
+/svcvc discord config privateRoles add 123456789012345678
+/svcvc discord config privateRoles remove 123456789012345678
+/svcvc discord config privateRoles clear
 ```
 
 Changes save immediately and request automatic channel reconciliation, without
 restarting Minecraft or reconnecting bot gateways. The bridge must be enabled
-and its active bots ready. Use `/svcvc sync` to retry failed Discord operations.
-The role list also appears in `/svcvc config show`.
+and its active bots ready. Use `/svcvc discord sync` to retry failed Discord operations.
+The role list also appears in `/svcvc discord config show`.
 
 Alternatively, edit `privateGroupRoleIds` in the private JSON file and run
-`/svcvc reload`. Old configuration files without this field default to an empty
+`/svcvc discord reload`. Old configuration files without this field default to an empty
 list. `@everyone`, malformed IDs, duplicates in the JSON, and lists over 30 roles
 are rejected. Missing/deleted Discord roles receive no access and produce a warning.
 Changing Discord guild clears staff role IDs because roles belong to one guild.
@@ -127,14 +127,14 @@ of existing channels. Removing access does not forcibly disconnect existing list
 ## Current functionality
 
 - JDA gateway sessions start from the token pool.
-- `/svcvc status` reports gateway readiness and group/identity counts.
+- `/svcvc discord status` reports gateway readiness and group/identity counts.
 - `/svcvc groups` reports observed SVC groups.
-- `/svcvc sync` manually reconciles private Discord channels against the live Minecraft group-to-bot assignment snapshot.
+- `/svcvc discord sync` manually reconciles private Discord channels against the live Minecraft group-to-bot assignment snapshot.
 - Channel mappings are persisted so the mod can recover ownership and delete only channels it created.
 - On existing channels, permissions are reconciled from the currently assigned bot identities; no human Discord account linking or persisted member list is needed.
 - Bot gateway startup waits for each configured session to become ready before automatic provisioning begins. Discord voice sessions use JDA 6 with DAVE encryption through the Java 21-compatible libdave-jvm JNI implementation. Membership changes received during an in-flight sync are reconciled again afterward.
 - After a group channel is reconciled, each assigned bot identity connects to that Discord voice channel. The bot's send handler receives that Minecraft player's pre-encoded Opus microphone frames through a bounded queue. Frames are dropped under sustained congestion rather than blocking the Minecraft voice thread.
-- `/svcvc status` includes the number of bot accounts currently connected to Discord voice.
+- `/svcvc discord status` includes the number of bot accounts currently connected to Discord voice.
 - Channel names follow SVC group names. A leased bot temporarily adopts its
   player's username as a guild-local nickname while in voice, then restores its
   original nickname on release/disconnect. Its account username/avatar are unchanged.
@@ -152,7 +152,7 @@ ongoing work. Use a disposable guild for initial setup and permission testing.
 
 ## Build and restart expectations
 
-A change to the mod JAR requires restarting the Minecraft server. Editing the local JSON token/config file can be applied with `/svcvc reload`.
+A change to the mod JAR requires restarting the Minecraft server. Apply Discord token changes with `/svcvc discord reload`.
 
 ## Server-only Discord presence
 
@@ -167,7 +167,7 @@ excluded. Names are sanitized before display; unavailable gateways are reported
 as unavailable rather than treated as everyone leaving. Speaking indicators
 expire after one second without audible speech.
 
-Operators can toggle these without a restart:
+Operators can toggle these shared settings for both platforms without a restart:
 
 ```text
 /svcvc config presenceMessages false
@@ -175,8 +175,8 @@ Operators can toggle these without a restart:
 /svcvc config presenceGroupList true
 ```
 
-The corresponding server-config keys are `discordPresenceMessages`,
-`discordPresenceActionBar`, and `discordPresenceGroupList` (all default true).
+The corresponding JSON keys are `presence.messages`,
+`presence.actionBar`, and `presence.groupList` (all default true).
 Disable the action bar if another mod uses the same display area.
 
 The native-list adapter sends SVC's existing player-state packets

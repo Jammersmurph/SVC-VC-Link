@@ -96,6 +96,19 @@ final class FluxerConfig {
         }
     }
 
+    void editPrivateRole(String operation, String roleId) {
+        if (!operation.equals("clear") && (!id(roleId) || roleId.equals(guildId)))
+            throw new IllegalArgumentException("Invalid Fluxer role");
+        var roles = new LinkedHashSet<>(privateGroupRoleIds);
+        switch (operation) {
+            case "add" -> roles.add(roleId);
+            case "remove" -> roles.remove(roleId);
+            case "clear" -> roles.clear();
+            default -> throw new IllegalArgumentException("Unknown role operation");
+        }
+        privateGroupRoleIds = List.copyOf(roles);
+    }
+
     static int add(Path path, FluxerConfig validated, String token) throws IOException {
         return edit(path, cfg -> {
             if (!Objects.equals(cfg.instance,validated.instance) || !Objects.equals(cfg.apiUrl,validated.apiUrl)

@@ -23,15 +23,15 @@ public final class BotCommands {
         return Commands.literal("bot")
                 .executes(context -> {
                     context.getSource().sendSuccess(() -> Component.literal(
-                            "Bot setup: /svcvc bot list | invite <slot> | remove <slot>. "
-                                    + "Add tokens only in the server console: svcvc bot add <token>. "
+                            "Bot setup: /svcvc discord bot list | invite <slot> | remove <slot>. "
+                                    + "Add tokens only in the server console: svcvc discord bot add <token>. "
                                     + "Console/panel history may retain tokens; never enter them in player chat."), false);
                     return 1;
                 })
                 .then(Commands.literal("add")
                         .executes(context -> {
                             context.getSource().sendFailure(Component.literal(
-                                    "Use svcvc bot add <token> in the server console only. "
+                                    "Use svcvc discord bot add <token> in the server console only. "
                                             + "Warning: console/panel history may retain the token. The JSON file is the safer alternative."));
                             return 0;
                         })
@@ -72,7 +72,7 @@ public final class BotCommands {
                                     : i < ids.size() && !ids.get(i).isBlank() ? "READY (bot " + ids.get(i) + ")" : "not ready";
                             source.sendSuccess(() -> Component.literal("Slot " + slot + ": " + status
                                     + "; [Get invite]").withStyle(style -> style.withClickEvent(
-                                            new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/svcvc bot invite " + slot))), false);
+                                            new ClickEvent(ClickEvent.Action.RUN_COMMAND, "/svcvc discord bot invite " + slot))), false);
                         }
                         return 1;
                     } catch (IOException exception) { return configFailure(source); }
@@ -114,11 +114,11 @@ public final class BotCommands {
         source.sendSuccess(() -> Component.literal("Invite bot in slot " + slot + ": " + url)
                 .withStyle(style -> style.withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, url))), false);
         source.sendSuccess(() -> Component.literal("A Discord administrator must approve the invite. "
-                + "Enable Server Members Intent in the Developer Portal, then run /svcvc reload after inviting."), false);
+                + "Enable Server Members Intent in the Developer Portal, then run /svcvc discord reload after inviting."), false);
     }
 
     private static int missingSlot(CommandSourceStack source) {
-        source.sendFailure(Component.literal("No bot configured in that slot. Use /svcvc bot list."));
+        source.sendFailure(Component.literal("No bot configured in that slot. Use /svcvc discord bot list."));
         return 0;
     }
 
@@ -127,8 +127,8 @@ public final class BotCommands {
             source.sendFailure(Component.literal("Configuration saved, but gateway update failed; check server logs."));
         } else {
             source.sendSuccess(() -> Component.literal(BridgeConfig.settings().enabled
-                    ? "Gateway restart requested. Use /svcvc status to check readiness."
-                    : "Bridge is disabled. Finish setup, then use /svcvc config enabled true."), false);
+                    ? "Gateway restart requested. Use /svcvc discord status to check readiness."
+                    : "Discord is disabled. Finish setup, then use /svcvc discord config enabled true."), false);
         }
     }
 

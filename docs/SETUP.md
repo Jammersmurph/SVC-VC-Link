@@ -1,6 +1,6 @@
 # SVC-VC Link — Discord setup
 
-For version 0.2.0. See [Fluxer setup](FLUXER.md), [unified configuration](CONFIG.md), or [historical 0.1.0 instructions](https://github.com/Jammersmurph/SVC-VC-Link/blob/67b1639/docs/SETUP.md).
+For 0.2.2. On 0.2.1, omit `discord` from the commands below. See [Fluxer setup](FLUXER.md), [unified configuration](CONFIG.md), or [historical 0.1.0 instructions](https://github.com/Jammersmurph/SVC-VC-Link/blob/67b1639/docs/SETUP.md).
 
 Connect your Minecraft Simple Voice Chat groups to Discord voice channels.
 Speak in either game or Discord, see Discord participants in the normal SVC
@@ -59,10 +59,10 @@ Use the **category ID**, not the ID of a voice channel inside it.
 
 ## 4. Save the IDs and token
 
-Keep the bridge disabled during initial setup:
+Keep Discord disabled during initial setup:
 
 ```text
-/svcvc config enabled false
+/svcvc discord config enabled false
 ```
 
 Open `config/svcvclink.json` privately on the Minecraft server. For a
@@ -91,7 +91,7 @@ other server panels may record console commands in logs or history.
 
 ## 5. Invite the bot
 
-1. Run `/svcvc bot invite 1` as a Minecraft operator.
+1. Run `/svcvc discord bot invite 1` as a Minecraft operator.
 2. Open the generated invite link, select your Discord server, and authorize it.
 3. Approve the requested permissions:
    - **View Channels**
@@ -110,9 +110,9 @@ player's name; it does not change the bot's account username or avatar.
 For one bot, run:
 
 ```text
-/svcvc config enabled true
-/svcvc bot list
-/svcvc status
+/svcvc discord config enabled true
+/svcvc discord bot list
+/svcvc discord status
 ```
 
 Wait for the bot to become ready, then:
@@ -124,7 +124,7 @@ Wait for the bot to become ready, then:
 5. Open SVC's group list: Discord users appear as **`[Discord] Name`**, with native
    speaking rings and individual volume controls.
 
-After file edits or Developer Portal changes, use `/svcvc reload`. You do not
+After Discord file edits or Developer Portal changes, use `/svcvc discord reload`. You do not
 need a Minecraft restart for bot configuration changes. Replacing the mod JAR
 does require a restart.
 
@@ -144,11 +144,11 @@ Human Discord participants do not each need a bot.
 
 To add capacity:
 
-**Command shortcut:** repeat bot creation, then run `svcvc bot add <token>` in
+**Command shortcut:** repeat bot creation, then run `svcvc discord bot add <token>` in
 the **Minecraft server console only**. It validates and saves the token, prints
 the new slot's invite, and reloads gateways. Approve the invite, or retrieve it
-in-game with `/svcvc bot invite <slot>`. Repeat for each additional bot,
-then run `/svcvc reload` after inviting.
+in-game with `/svcvc discord bot invite <slot>`. Repeat for each additional bot,
+then run `/svcvc discord reload` after inviting.
 Never enter tokens in player chat. Console/panel history may retain them;
 the private-file method below is safer.
 
@@ -157,11 +157,11 @@ the private-file method below is safer.
 2. Enable **Server Members Intent on every new bot**.
 3. Append each distinct token to `botTokens`, separated by commas. Preserve the
    existing IDs and `channelMappings`.
-4. Invite each bot with `/svcvc bot invite 2`, `/svcvc bot invite 3`, etc.
-5. Run `/svcvc reload`, then check `/svcvc bot list`.
+4. Invite each bot with `/svcvc discord bot invite 2`, `/svcvc discord bot invite 3`, etc.
+5. Run `/svcvc discord reload`, then check `/svcvc discord bot list`.
 
 Leave `maxIdentities` at 30 unless you run a large server with a large community.
-Use `/svcvc config maxBots <count>` to change it. The active pool is limited by
+Use `/svcvc discord config maxBots <count>` to change it. The active pool is limited by
 both your token count and `maxIdentities`. Players beyond
 that capacity wait for a free identity. Every bot in the active pool must be ready
 before auto-sync proceeds. More bots are optional; start small and expand as needed.
@@ -189,15 +189,15 @@ to list the humans in their own group's Discord call.
 
 | Problem | What to check |
 | --- | --- |
-| Auto-sync stopped after adding bots | Check **every active bot** has Server Members Intent enabled. `4014 DISALLOWED_INTENTS` means an intent is not permitted. Run `/svcvc reload` after fixing it. |
-| Bot does not become ready | Check its token, invite, and intent settings. Use `/svcvc bot list`; never share tokens when asking for help. |
+| Auto-sync stopped after adding bots | Check **every active bot** has Server Members Intent enabled. `4014 DISALLOWED_INTENTS` means an intent is not permitted. Run `/svcvc discord reload` after fixing it. |
+| Bot does not become ready | Check its token, invite, and intent settings. Use `/svcvc discord bot list`; never share tokens when asking for help. |
 | No Discord channel appears | Check bridge enabled state, guild/category IDs, bot readiness, category permissions, and that a player has joined an SVC group. |
-| Some Minecraft players are not bridged | Check `/svcvc bot list` for inactive slots or missing bots. See [bot limits](BOT-POOL.md). |
+| Some Minecraft players are not bridged | Check `/svcvc discord bot list` for inactive slots or missing bots. See [bot limits](BOT-POOL.md). |
 | Bot joins but does not use the player's name | Grant **Change Nickname**. |
 | Discord humans cannot see or join the channel | Check the parent category's role permissions. |
-| Voice does not work | First verify normal SVC works, then check Discord Connect/Speak permissions and `/svcvc status`. |
+| Voice does not work | First verify normal SVC works, then check Discord Connect/Speak permissions and `/svcvc discord status`. |
 
-`/svcvc sync` is a repair command, not a normal requirement. If manual sync works
+Use `/svcvc discord sync` to retry synchronization. If manual sync works
 but automatic sync does not, check bot readiness first.
 
 ## Good to know
@@ -211,8 +211,8 @@ Unprotected groups continue to use the parent category's permissions.
 Copy a staff role's ID using Discord Developer Mode, then run:
 
 ```text
-/svcvc config privateRoles add 123456789012345678
-/svcvc config privateRoles list
+/svcvc discord config privateRoles add 123456789012345678
+/svcvc discord config privateRoles list
 ```
 
 Use `privateRoles remove <roleId>` to remove a role, or `privateRoles clear` to

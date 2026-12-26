@@ -58,6 +58,23 @@ class FluxerTest {
         assertEquals("extra", FluxerConfig.remove(path, 31).botTokens.getLast());
     }
 
+    @Test void privateRoleEditsAreScopedAndRejectEveryoneEvenBeforeEnabling(@TempDir Path dir) throws Exception {
+        var path = dir.resolve(BridgeConfig.FILE);
+        DiscordTokenConfig.editPrivateRole(path, "add", "123456789012345678");
+        FluxerConfig.edit(path, cfg -> cfg.guildId = "123");
+        for (String invalid : List.of("123", "0", "not-an-id"))
+            assertThrows(IllegalArgumentException.class, () ->
+                    FluxerConfig.edit(path, cfg -> cfg.editPrivateRole("add", invalid)));
+        for (String id : List.of("456", "789", "456"))
+            FluxerConfig.edit(path, cfg -> cfg.editPrivateRole("add", id));
+        assertEquals(List.of("456", "789"), FluxerConfig.load(path).privateGroupRoleIds);
+        FluxerConfig.edit(path, cfg -> cfg.editPrivateRole("remove", "456"));
+        assertEquals(List.of("789"), FluxerConfig.load(path).privateGroupRoleIds);
+        FluxerConfig.edit(path, cfg -> cfg.editPrivateRole("clear", null));
+        assertTrue(FluxerConfig.load(path).privateGroupRoleIds.isEmpty());
+        assertEquals(List.of("123456789012345678"), DiscordTokenConfig.load(path).privateGroupRoleIds);
+    }
+
     @Test void discoveryAndCustomPaths() {
         var manifest = JsonParser.parseString("""
             {"endpoints":{"api":"https://internal/api","api_public":"https://site.test:8443/proxy/api/",

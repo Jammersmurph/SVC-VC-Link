@@ -72,6 +72,11 @@ final class FluxerBridge implements AutoCloseable {
 
     private int capacity() { return Math.min(config.maxIdentities,config.botTokens.size()); }
 
+    void requestSync() {
+        // Invalidate cached channel permissions on the control worker before its next pass.
+        control.execute(policies::clear);
+    }
+
     List<String> readyIds() {
         return bots.stream().map(b -> b.closed || b.user == null ? "" : b.user).toList();
     }

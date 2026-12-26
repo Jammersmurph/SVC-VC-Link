@@ -52,6 +52,8 @@ Leave `maxIdentities` at 30 unless you run a large server with a large community
 
 Protected groups deny everyone view/connect and grant access to bridge bots and the Fluxer roles in `privateGroupRoleIds`. Guild administrators can bypass restrictions. Passwords stay in SVC. Test permissions with a non-admin account before use.
 
+From 0.2.2, use `/svcvc fluxer config show` to review settings and `/svcvc fluxer config privateRoles list`, `add <roleId>`, `remove <roleId>` or `clear` to manage staff access. Role edits restart enabled Fluxer gateways. `/svcvc fluxer sync` requests a channel permission refresh on the next sync pass.
+
 Preserve generated `owner` and `channelMappings` fields on edits. Let managed channels empty and be removed before changing destinations. Keep this file out of source control and screenshots.
 
 Building the Linux artifact requires GCC, Go 1.26.8 or later, Java 21 and Gradle 8.10.2. Follow the [universal build steps](TESTING.md).

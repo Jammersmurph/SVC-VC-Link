@@ -43,6 +43,22 @@ Follow [Discord setup](SETUP.md) or [Fluxer setup](FLUXER.md) for credentials an
 
 `discord.maxIdentities` and `fluxer.maxIdentities` each default to **30**. Leave them at 30 unless you run a large server with a large community. Eight tokens start at most eight bots. With 40 tokens and the default limit, the first 30 are active and the other ten stay saved. Upgrading preserves existing limits.
 
-In 0.2.2 and later, each limit accepts a positive integer above or below 30. Use `/svcvc config maxBots <count>` for Discord or `/svcvc fluxer config maxBots <count>` for Fluxer. The `_comment` fields are guidance only.
+In 0.2.2 and later, each limit accepts a positive integer above or below 30. Use `/svcvc discord config maxBots <count>` for Discord or `/svcvc fluxer config maxBots <count>` for Fluxer. The `_comment` fields are guidance only.
 
-Use `/svcvc reload` to apply edits. `/svcvc status` reports Discord status and `/svcvc fluxer status` reports Fluxer status. `/svcvc config enabled` controls Discord only. The old `/svcdvc` command remains an alias. In the server console omit `/`.
+## Platform commands (0.2.2+)
+
+Operators can use the same commands for either platform. Omit `/` in the server console.
+
+| Task | Discord | Fluxer |
+| --- | --- | --- |
+| Show non-secret settings | `/svcvc discord config show` | `/svcvc fluxer config show` |
+| Enable the platform | `/svcvc discord config enabled true` | `/svcvc fluxer config enabled true` |
+| List bot slots | `/svcvc discord bot list` | `/svcvc fluxer bot list` |
+| List staff roles | `/svcvc discord config privateRoles list` | `/svcvc fluxer config privateRoles list` |
+| Check connections | `/svcvc discord status` | `/svcvc fluxer status` |
+| Refresh managed channels | `/svcvc discord sync` | `/svcvc fluxer sync` |
+| Reload one platform | `/svcvc discord reload` | `/svcvc fluxer reload` |
+
+`/svcvc reload` reloads both platforms. Presence settings, `/svcvc groups` and `/svcvc participants` are shared. Adding tokens and setting a Fluxer instance are console-only.
+
+Older Discord commands (`/svcvc config`, `/svcvc bot`, `/svcvc status`, `/svcvc sync`) still work, as does the `/svcdvc` alias.
