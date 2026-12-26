@@ -6,9 +6,9 @@ The license permits use, modification and redistribution for noncompeting purpos
 
 Bridge **Simple Voice Chat** groups to **Discord**, **Fluxer**, or both. The mod runs on the Minecraft server. Players use their normal Simple Voice Chat clients, with native group entries, speaking indicators and per-person volume controls.
 
-**Minecraft 1.21.1 / Java 21:** Install only the server JAR matching your loader. The Fabric preview requires Fabric Loader 0.16.14 or newer, Fabric API and Simple Voice Chat for Fabric. NeoForge servers use the NeoForge build and Simple Voice Chat for NeoForge. Both share `/svcvc` and `config/svcvclink.json`.
+**Minecraft 1.21.1 / Java 21:** Install the same universal preview JAR on NeoForge or Fabric, alongside Simple Voice Chat for your loader. Fabric requires Fabric Loader 0.16.14 or newer and Fabric API. Both share `/svcvc` and `config/svcvclink.json`.
 
-To build both variants, run `gradle build` then `gradle -p fabric build` from `minecraft/`. The Fabric build reuses the base build's bundled libraries and native transport and writes to `minecraft/fabric/build/libs/`.
+From `minecraft/`, run `gradle build`, then `gradle -p fabric build`, then `gradle verifyPackagedRuntime -Puniversal`. Distribute only the JAR in `minecraft/fabric/build/universal/`. The intermediate JARs in `build/libs/` are loader-specific.
 
 | What you want | Where to start |
 | --- | --- |
@@ -47,7 +47,7 @@ cd minecraft
 gradle build
 ```
 
-The mod artifact is produced under `minecraft/build/libs/`.
+This produces the NeoForge base JAR. Follow the universal build steps above for distribution.
 The build also checks the packaged runtime and loads its native libraries;
 see [packaging and server verification](docs/PACKAGING.md).
 
@@ -94,7 +94,7 @@ requires a server restart.
 
 ### 1. Install on your Minecraft server
 
-Stop your NeoForge 1.21.1 server, back up its configuration, and place the development
+Stop your NeoForge or Fabric 1.21.1 server, back up its configuration, and place the development
 JAR in `mods/` alongside Simple Voice Chat. Start the server once to generate
 `config/svcvclink.json`. Players only need normal Simple Voice Chat.
 

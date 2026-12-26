@@ -32,10 +32,19 @@ dependencies {
     compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.0'
     implementation libraries
 }
-sourceSets.main.java {
-    srcDir '../src/main/java'
+// Fabric's intermediary names and NeoForge's Mojang names must never share a class path.
+// Compile the same sources under a private Fabric package before Loom remaps them.
+def fabricSources = tasks.register('fabricSources', Sync) {
+    from '../src/main/java', 'src/main/java'
+    into layout.buildDirectory.dir('generated/fabricSources')
     exclude '**/NeoForgeBridge.java'
+    filteringCharset = 'UTF-8'
+    filter { String line ->
+        if (line == '@ForgeVoicechatPlugin' || line == 'import de.maxhenkel.voicechat.api.ForgeVoicechatPlugin;') return null
+        line.replace('org.createvc.voicebridge', 'org.createvc.fabricbridge')
+    }
 }
+sourceSets.main.java.setSrcDirs([fabricSources])
 def nest = tasks.register('nestBridgeLibraries') {
     inputs.files(libraries)
     def dest = layout.buildDirectory.dir('nested')
@@ -60,15 +69,53 @@ def nest = tasks.register('nestBridgeLibraries') {
     }
 }
 processResources {
-    from(nest) { into 'META-INF/jars' }
+    from(nest) { into 'META-INF/jarjar' }
     from(zipTree(baseJar)) {
         include 'META-INF/LICENSE', 'META-INF/NOTICE', 'META-INF/THIRD-PARTY-NOTICES.md', 'META-INF/licenses/**',
-                '**/*.so', 'svcvc.png', 'svcvclink.mixins.json'
+                '**/*.so', 'svcvc.png'
+    }
+    from(zipTree(baseJar)) {
+        include 'svcvclink.mixins.json'
+        rename { 'svcvclink.fabric.mixins.json' }
+        filter { String line -> line.replace('org.createvc.voicebridge', 'org.createvc.fabricbridge') }
     }
     inputs.property 'version', project.version
     filesMatching('fabric.mod.json') {
-        def jars = libraries.files.sort { it.name }.collect { [file:"META-INF/jars/${it.name}"] }
+        def jars = libraries.files.sort { it.name }.collect { [file:"META-INF/jarjar/${it.name}"] }
         expand version: project.version, jars: groovy.json.JsonOutput.toJson(jars)
     }
 }
 remapJar.dependsOn unpack
+
+def universal = tasks.register('universalJar', Jar) {
+    dependsOn remapJar
+    archiveFileName = "SVC-VC-Link-1.21.1-${version}.jar"
+    destinationDirectory = layout.buildDirectory.dir('universal')
+    duplicatesStrategy = DuplicatesStrategy.FAIL
+    from(zipTree(baseJar)) { exclude 'META-INF/MANIFEST.MF', 'META-INF/jarjar/*.jar' }
+    from(zipTree(remapJar.archiveFile)) {
+        include 'org/createvc/fabricbridge/**', 'fabric.mod.json', 'svcvclink.accesswidener',
+                'svcvclink.fabric.mixins.json', 'META-INF/jarjar/*.jar'
+    }
+}
+tasks.named('assemble') { dependsOn universal }
+tasks.register('verifyUniversal') {
+    dependsOn universal
+    doLast {
+        new java.util.zip.ZipFile(universal.get().archiveFile.get().asFile).withCloseable { zip ->
+            def json = { path -> new groovy.json.JsonSlurper().parse(zip.getInputStream(zip.getEntry(path))) }
+            def fabric = json('fabric.mod.json')
+            def neoJars = json('META-INF/jarjar/metadata.json').jars*.path as Set
+            def fabricJars = fabric.jars*.file as Set
+            if (!neoJars || neoJars != fabricJars)
+                throw new GradleException('Loader dependency lists differ')
+            def required = ['META-INF/neoforge.mods.toml', 'svcvclink.mixins.json',
+                            'org/createvc/voicebridge/NeoForgeBridge.class', fabric.accessWidener]
+            required.addAll(fabric.mixins)
+            required.addAll(neoJars)
+            fabric.entrypoints.values().flatten().each { required.add(it.replace('.', '/') + '.class') }
+            required.each { if (!zip.getEntry(it)) throw new GradleException("Missing universal entry: $it") }
+        }
+    }
+}
+tasks.named('check') { dependsOn 'verifyUniversal' }

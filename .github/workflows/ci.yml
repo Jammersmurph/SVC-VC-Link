@@ -41,17 +41,11 @@ jobs:
           cache-dependency-path: minecraft/fluxvoice/go.sum
       - run: gradle build --no-daemon
       - run: gradle -p fabric build --no-daemon
+      - run: gradle verifyPackagedRuntime -Puniversal --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: svc-vc-link-fabric-1.21.1-${{ github.sha }}
-          path: minecraft/fabric/build/libs/*.jar
-          if-no-files-found: error
-          retention-days: 14
-      - name: Upload test-server mod JAR
-        uses: actions/upload-artifact@v4
-        with:
-          name: svc-vc-link-neoforge-1.21.1-${{ github.sha }}
-          path: minecraft/build/libs/*.jar
+          name: svc-vc-link-universal-1.21.1-${{ github.sha }}
+          path: minecraft/fabric/build/universal/*.jar
           if-no-files-found: error
           retention-days: 14
   prerelease:
@@ -64,23 +58,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: svc-vc-link-neoforge-1.21.1-${{ github.sha }}
+          name: svc-vc-link-universal-1.21.1-${{ github.sha }}
           path: release
-      - name: Select runnable JAR
-        shell: bash
-        run: |
-          set -euo pipefail
-          find release -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-plain.jar' -print
-          count=$(find release -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-plain.jar' | wc -l)
-          test "$count" -eq 1
-          jar=$(find release -maxdepth 1 -type f -name '*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar' ! -name '*-plain.jar')
-          mv "$jar" "release/SVC-VC-Link-neoforge-1.21.1-dev-${GITHUB_SHA:0:7}.jar"
-          find release -maxdepth 1 -type f -name '*.jar' ! -name "SVC-VC-Link-neoforge-1.21.1-dev-${GITHUB_SHA:0:7}.jar" -delete
-      - uses: actions/download-artifact@v4
-        with:
-          name: svc-vc-link-fabric-1.21.1-${{ github.sha }}
-          path: fabric
-      - run: mv fabric/svc-vc-link-fabric-*.jar "release/SVC-VC-Link-fabric-1.21.1-dev-${GITHUB_SHA:0:7}.jar"
+      - run: mv release/*.jar "release/SVC-VC-Link-1.21.1-dev-${GITHUB_SHA:0:7}.jar"
       - name: Publish immutable pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -92,6 +72,6 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "SVC-VC Link · Dev build ${GITHUB_SHA:0:7}" \
-            --notes "Minecraft 1.21.1 preview. Install one server JAR matching your loader: NeoForge or Fabric. Fabric requires Fabric API. Both require Simple Voice Chat." \
+            --notes "Universal Minecraft 1.21.1 server preview for NeoForge and Fabric. Requires Simple Voice Chat and, on Fabric, Fabric API." \
             --prerelease \
             --latest=false

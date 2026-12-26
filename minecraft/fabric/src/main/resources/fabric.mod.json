@@ -9,10 +9,10 @@
   "icon": "svcvc.png",
   "contact": {"homepage": "https://jammersmurph.github.io/svc-vc/"},
   "entrypoints": {
-    "server": ["org.createvc.voicebridge.FabricBridge"],
-    "voicechat": ["org.createvc.voicebridge.VoicechatIntegration"]
+    "server": ["org.createvc.fabricbridge.FabricBridge"],
+    "voicechat": ["org.createvc.fabricbridge.VoicechatIntegration"]
   },
-  "mixins": ["svcvclink.mixins.json"],
+  "mixins": ["svcvclink.fabric.mixins.json"],
   "jars": ${jars},
   "depends": {
     "minecraft": "1.21.1",

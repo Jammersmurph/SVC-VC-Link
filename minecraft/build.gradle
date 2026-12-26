@@ -223,7 +223,9 @@ tasks.register('verifyPackagedRuntime', JavaExec) {
         def platform = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.findAll {
             it.moduleVersion.id.group in platformGroups
         }.collect { it.file.absolutePath }
-        args = [tasks.named('jar').get().archiveFile.get().asFile.absolutePath] + platform
+        def target = project.hasProperty('universal') ? fileTree('fabric/build/universal').matching { include '*.jar' }.singleFile :
+                tasks.named('jar').get().archiveFile.get().asFile
+        args = [target.absolutePath] + platform
     }
 }
 tasks.named('build') { dependsOn tasks.named('verifyPackagedRuntime') }

@@ -2,8 +2,8 @@
 
 The project license applies to SVC-VC Link's original software, not to
 third-party components. In the mod JAR, see `META-INF/licenses/` and the
-notices inside individual libraries under `META-INF/jarjar/` (NeoForge)
-or `META-INF/jars/` (Fabric). The Fabric build adds loader metadata
+notices inside individual libraries under `META-INF/jarjar/`.
+The universal build adds Fabric loader metadata
 (`fabric.mod.json`) to nested libraries without changing their classes.
 
 ## Java and native libraries
@@ -31,8 +31,8 @@ See the source headers for copyright holders and applicable later-version
 permissions. Trove is provided without warranty.
 
 The unmodified Maven Central `net.sf.trove4j:core:3.1.0` binary is in
-`META-INF/jarjar/core-3.1.0.jar` on NeoForge. On Fabric the corresponding
-archive with loader metadata is `META-INF/jars/core-3.1.0.jar`; retain its
+`META-INF/jarjar/core-3.1.0.jar` in the NeoForge base build. The universal
+build adds loader metadata at the same archive path; retain its
 `fabric.mod.json` when replacing the library. Its upstream source archive
 is included at `META-INF/licenses/trove/core-3.1.0-sources.zip` and available
 [from Maven Central](https://repo.maven.apache.org/maven2/net/sf/trove4j/core/3.1.0/core-3.1.0-sources.jar).
