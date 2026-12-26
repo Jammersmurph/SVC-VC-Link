@@ -26,7 +26,7 @@ import java.util.concurrent.TimeUnit;
 public final class DiscordBotManager implements AutoCloseable {
     public record AudioMetrics(long received, long sent, long dropped, int queued) {}
     private final ExecutorService executor = Executors.newSingleThreadExecutor(r -> {
-        Thread thread = new Thread(r, "svc-dvc-discord-startup");
+        Thread thread = new Thread(r, "svc-vc-discord-startup");
         thread.setDaemon(true);
         return thread;
     });

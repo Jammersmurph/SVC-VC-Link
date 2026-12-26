@@ -1,4 +1,10 @@
-# Discord runtime packaging
+# SVC-VC Link runtime packaging
+
+## Fluxer
+
+On Linux x86-64, Gradle builds `minecraft/fluxvoice` with Go 1.26.8+ and GCC as a shared library. `processResources` embeds `linux-x86-64/libfluxvoice.so` in the mod. Minecraft supplies JNA. The mod loads the library when Fluxer is enabled; no Go installation or separate process is required at runtime. Other build hosts omit the library.
+
+## Discord
 
 libdave-jvm 0.2.0's `api` owns `DaveFactory`, while `impl-jni` owns
 `NativeDaveFactory`. Both contain classes in `moe.kyokobot.libdave`, `.impl`
@@ -42,14 +48,14 @@ but have not been runtime-tested.
 
 ## Server verification (2026-11-02)
 
-The packaged candidate was tested on the existing `SVCDVCLinkTesting01`
+The packaged candidate was tested on the original Discord test
 instance on `legion-pc`, using Minecraft 1.21.1, NeoForge 21.1.250 and Simple
 Voice Chat 2.6.27, with the bridge enabled. Both Java 21 and Java 25 runs:
 
 - Reached Minecraft's `Done` state without missing classes/module conflicts.
 - Successfully loaded `dave-jvm` from the packaged native resource.
 - Authenticated one configured Discord bot and reached READY.
-- Responded to `svcdvc status` and shut down cleanly.
+- Responded to the status command and shut down cleanly.
 
 The initial configuration had an invalid token and missing guild access. After
 the operator corrected credentials and approved the bot invites, two bots reached

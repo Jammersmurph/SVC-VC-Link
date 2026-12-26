@@ -96,7 +96,7 @@ public final class VoicechatIntegration implements VoicechatPlugin {
     }
 
     @Override
-    public String getPluginId() { return SvcDvcLink.MOD_ID; }
+    public String getPluginId() { return SvcVcLink.MOD_ID; }
 
     @Override
     public void registerEvents(EventRegistration registration) {

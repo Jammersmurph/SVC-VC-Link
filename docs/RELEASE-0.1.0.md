@@ -1,8 +1,10 @@
-# SVC-DVC-Link 0.1.0
+# SVC-VC Link 0.1.0
+
+> Historical Discord-only build. These commands refer to the original release. For new builds use the [upgrade guide](CONFIG.md).
 
 The first stable release, including the live-tested native-speaking update.
 
-**Getting started:** [Step-by-step setup guide](https://github.com/Jammersmurph/SVC-DVC-Link/blob/dev/docs/SETUP.md)
+**Getting started:** [Step-by-step setup guide](https://github.com/Jammersmurph/SVC-VC-Link/blob/67b1639/docs/SETUP.md)
 — bot creation, permissions, configuration, and expanding your bot pool.
 
 ## Features
@@ -29,8 +31,8 @@ SVC 2.6.27, Linux x86-64**; built against NeoForge 21.1.256. The SVC-specific
 roster and retention adapters target the tested version, not arbitrary SVC versions.
 
 1. Stop the Minecraft server.
-2. Replace older SVC-DVC-Link JARs in `mods/` with the release JAR. Preserve configuration.
-3. Restart and follow the [setup guide](https://github.com/Jammersmurph/SVC-DVC-Link/blob/dev/docs/SETUP.md) for new installations.
+2. Replace older SVC-VC Link JARs in `mods/` with the release JAR. Preserve configuration.
+3. Restart and follow the [setup guide](https://github.com/Jammersmurph/SVC-VC-Link/blob/67b1639/docs/SETUP.md) for new installations.
 4. Ensure each bot has Server Members Intent enabled and the required channel,
    voice, and Change Nickname permissions.
 

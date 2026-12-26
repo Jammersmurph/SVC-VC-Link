@@ -10,7 +10,7 @@ import java.util.zip.ZipFile;
 /** No Gradle/JDA compile classpath: exercise only the distributable plus server libraries. */
 public final class PackagedRuntimeProbe {
     public static void main(String[] args) throws Exception {
-        Path temporary = Files.createTempDirectory("svcdvc-packaged-runtime-");
+        Path temporary = Files.createTempDirectory("svcvc-packaged-runtime-");
         try {
             List<URL> libraries = new ArrayList<>();
             libraries.add(Path.of(args[0]).toUri().toURL());
@@ -23,7 +23,7 @@ public final class PackagedRuntimeProbe {
                         Files.copy(input, extracted);
                     }
                     libraries.add(extracted.toUri().toURL());
-                    if (entry.getName().endsWith("svcdvc-opus-java-1.1.1.jar")) opusModule = extracted;
+                    if (entry.getName().endsWith("svcvc-opus-java-1.1.1.jar")) opusModule = extracted;
                 }
             }
             if (opusModule == null) throw new AssertionError("Missing merged Opus module");

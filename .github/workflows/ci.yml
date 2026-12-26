@@ -79,7 +79,7 @@ jobs:
           gh release create "$tag" release/*.jar \
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
-            --title "Dev build ${GITHUB_SHA:0:7}" \
-            --notes "Automated experimental NeoForge 1.21.1 build from dev. CI checks passed. Not a stable release." \
+            --title "SVC-VC Link · Dev build ${GITHUB_SHA:0:7}" \
+            --notes "SVC-VC Link experimental NeoForge 1.21.1 build from dev. CI checks passed. Not a stable release." \
             --prerelease \
             --latest=false

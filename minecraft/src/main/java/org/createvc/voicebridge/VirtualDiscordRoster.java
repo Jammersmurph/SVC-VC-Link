@@ -11,6 +11,7 @@ final class VirtualDiscordRoster {
     private final Set<UUID> resync = new HashSet<>();
 
     static UUID memberId(UUID groupId, String discordId) {
+        // Keep the original UUID namespace so upgrades preserve individual SVC volume settings.
         return UUID.nameUUIDFromBytes(("svcdvclink:discord-member:" + groupId + ":" + discordId)
                 .getBytes(StandardCharsets.UTF_8));
     }

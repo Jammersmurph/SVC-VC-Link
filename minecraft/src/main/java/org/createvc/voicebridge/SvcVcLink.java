@@ -14,9 +14,9 @@ import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import java.io.IOException;
 
 /** Server-only SVC bridge for Discord and Fluxer. */
-@Mod(SvcDvcLink.MOD_ID)
-public final class SvcDvcLink {
-    public static final String MOD_ID = "svcdvclink";
+@Mod(SvcVcLink.MOD_ID)
+public final class SvcVcLink {
+    public static final String MOD_ID = "svcvclink";
     private DiscordBotManager bots;
     private GroupIdentityCoordinator identities;
     private final GroupChannelPlanner channelPlanner = new GroupChannelPlanner();
@@ -38,7 +38,7 @@ public final class SvcDvcLink {
     private final VirtualDiscordRoster virtualRoster = new VirtualDiscordRoster();
     private volatile SvcVirtualMembers virtualMemberPackets;
 
-    public SvcDvcLink(ModContainer container) {
+    public SvcVcLink(ModContainer container) {
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
         VoicechatIntegration.setMembershipChangeListener(this::scheduleAutomaticSync);

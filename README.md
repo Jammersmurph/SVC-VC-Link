@@ -1,58 +1,21 @@
 # SVC-VC Link
 
-Minecraft-first bridge between **Simple Voice Chat** and Discord or Fluxer for Minecraft 1.21.1 / NeoForge 21.1.x.
+Bridge **Simple Voice Chat** groups to **Discord**, **Fluxer**, or both. The mod runs on the Minecraft server. Players use their normal Simple Voice Chat clients, with native group entries, speaking indicators and per-person volume controls.
 
-**Development builds:** Use `config/svcvclink.json` for all three sections: `discord`, `fluxer`, and shared `presence`. Enable either provider or both. `/svcvc reload` reloads both; `/svcdvc` remains an alias. Discord bot and destination commands still target Discord.
+| What you want | Where to start |
+| --- | --- |
+| Current development build | [Pre-release JARs](https://github.com/Jammersmurph/SVC-VC-Link/releases) · [Upgrade and unified configuration](docs/CONFIG.md) |
+| Discord | [Illustrated setup](#discord-setup-walkthrough) · [Full guide](docs/SETUP.md) · [Permissions](docs/DISCORD-CONFIG.md) |
+| Fluxer, including self-hosted | [Instance and bot setup](docs/FLUXER.md) · [Live testing](docs/TESTING.md) |
+| Discord-only stable 0.1.0 | [Original release](https://github.com/Jammersmurph/SVC-VC-Link/releases/tag/v0.1.0) · [Matching setup guide](https://github.com/Jammersmurph/SVC-VC-Link/blob/67b1639/docs/SETUP.md) |
 
-On first start without a unified file, the mod imports `svcdvclink-discord.json`, `svcdvclink-fluxer.json` and `svcdvclink-server.toml` from `config/` when present. Keep the original files private for rollback. Only edit the new file after migration. Replace the old JAR rather than installing both; the internal mod ID stays `svcdvclink` for compatibility.
+**Development preview:** Fluxer requires Linux x86-64 and LiveKit voice. Local gateway and media tests passed; live player-to-player Fluxer verification is pending. The stable Discord release predates Fluxer, private-channel policies and the unified config.
 
-**Development preview:** [Fluxer setup](docs/FLUXER.md) for hosted and self-hosted instances on Linux x86-64. Requires a development build; not included in 0.1.0.
+## How it works
 
-**Latest stable:** [0.1.0](https://github.com/Jammersmurph/SVC-DVC-Link/releases/tag/v0.1.0).
-Server-side installation only: Simple Voice Chat plus this mod. No separate
-service or companion client mod is required.
+Create an SVC group in Minecraft. The bridge creates a matching voice channel on each enabled provider and assigns one bot per Minecraft speaker from that provider’s [bot pool](docs/BOT-POOL.md). Human participants appear as `[Discord] Name` or `[Fluxer] Name` in SVC. Bots are excluded from inbound audio. Minecraft whispers stay out of the external calls.
 
-**Configure it in-game:** operators can manage most settings with `/svcvc`
-commands—Discord server/category IDs, bot capacity, display options, bot invites,
-and more. Changes apply without restarting Minecraft. Only bot tokens need
-private handling; editing the server's secrets file is recommended.
-
-**New here?** Follow the [step-by-step setup guide](docs/SETUP.md) to create your
-Discord bots, connect the server, and expand your bot pool.
-
-## Current release
-
-Version 0.1.0 provides:
-- Simple Voice Chat group join/leave observation.
-- Local Discord bot token, guild and category configuration.
-- JDA 6.7.0 gateway startup with DAVE voice encryption (Java 21-compatible JNI implementation).
-- Automatic Discord voice-channel synchronization when SVC group membership changes, with `/svcvc sync` retained for repair.
-- Persistent mappings for channels owned by the mod.
-- One Discord bot identity per online Minecraft player, with each bot joining its player's SVC group channel.
-- Minecraft-to-Discord forwarding using existing Opus frames, plus human-only Discord-to-Minecraft audio.
-- Matching group/channel names and temporary, guild-local player nicknames for leased bots.
-- SVC and Discord group retention while human Discord participants remain in the call.
-- Unit tests for identity leasing and channel lifecycle planning.
-- Operator bot/configuration commands, including clickable Discord invite links.
-- Human Discord participants shown as `[Discord] Name` entries in SVC's normal group list.
-- Native speaking rings and individual volume controls through per-person Discord audio streams.
-- Optional group-local chat/action-bar presence and `/svcvc participants` for players.
-
-**Verified on the test server:** creating an SVC group creates a Discord voice
-channel, speech works in both directions, Discord channel names match SVC group
-names, and bots adopt player nicknames after Change Nickname permission is granted.
-Groups stay available in Minecraft after Minecraft members leave if a human
-remains in Discord. Human Discord participants also appear in the normal SVC
-group-member screen on an unmodified SVC client. Group creation is tracked
-separately from joining an existing group, as required by the SVC API.
-
-The native-speaking candidate has also passed live client testing.
-
-**Limitations:** default heads only. Retention is for the current server session;
-non-persistent SVC groups are not reconstructed across restarts. The tested
-runtime is Linux x86-64 with SVC 2.6.27. See [release notes](docs/RELEASE-0.1.0.md)
-for compatibility and installation details. The earlier [beta notes](docs/BETA.md)
-describe Beta 1 only.
+Public groups use category permissions. Password-protected groups allow designated staff roles and bridge bots instead of copying a password. Administrators can bypass channel restrictions. Groups can stay open while external participants remain; temporary SVC groups are not restored across server restarts.
 
 ## Runtime and build
 
@@ -61,7 +24,7 @@ Discord channels, with role IDs configurable in-game through
 `/svcvc config privateRoles`. See the [configuration reference](docs/DISCORD-CONFIG.md#password-protected-groups--private-channels-development-after-010).
 This is not included in the published 0.1.0 JAR yet.
 
-- Java 21
+- Java 21, Gradle 8.10.2; Linux x86-64 builds also require Go 1.26.8+ and GCC
 - Minecraft 1.21.1
 - NeoForge 21.1.256
 - Simple Voice Chat API 2.6.x (server mod required)
@@ -87,22 +50,24 @@ Most configuration can be managed directly in Minecraft by an operator
 
 | Command | What it does |
 | --- | --- |
+| `/svcvc fluxer status` | Check Fluxer gateways and voice connections. |
+| `/svcvc fluxer reload` | Reload only Fluxer. |
 | `/svcvc config show` | Show non-secret settings. |
-| `/svcvc config enabled false` / `true` | Disable or enable the bridge. |
+| `/svcvc config enabled false` / `true` | Disable or enable Discord. |
 | `/svcvc config guild <serverId>` | Set the Discord server. Disable the bridge first. |
 | `/svcvc config category <categoryId>` | Set the voice-channel category. Disable the bridge first. |
-| `/svcvc config maxBots <1–30>` | Set active bot capacity. |
+| `/svcvc config maxBots <1–30>` | Set active Discord bot capacity. |
 | `/svcvc config presenceActionBar false` | Hide action-bar text while keeping native indicators. |
-| `/svcvc config presenceMessages false` | Hide Discord join/leave chat notices. |
-| `/svcvc config presenceGroupList true` | Show Discord participants in SVC's native group list. |
+| `/svcvc config presenceMessages false` | Hide external join/leave chat notices. |
+| `/svcvc config presenceGroupList true` | Show external participants in SVC's native group list. |
 | `/svcvc bot list` | Check configured bot slots and readiness, without revealing tokens. |
 | `/svcvc bot invite <slot>` | Get a clickable invite for a configured bot. |
 | `/svcvc bot remove <slot>` | Remove a bot from the configured pool. |
 | `/svcvc reload` | Apply private JSON file edits and reconnect gateways. |
-| `/svcvc status` | Check bridge status. |
-| `/svcvc sync` | Manually repair channel synchronization if needed. |
+| `/svcvc status` | Check Discord status. |
+| `/svcvc sync` | Repair Discord channel synchronization. |
 
-Players can use `/svcvc participants` to see their group's Discord participants.
+Players can use `/svcvc participants` to see their group's external participants.
 In the server console, omit the leading `/`.
 
 **Security:** never enter bot tokens in Minecraft chat. Add them to the private
@@ -110,11 +75,11 @@ In the server console, omit the leading `/`.
 requires cleaning up existing owned channels first; replacing the mod JAR still
 requires a server restart.
 
-## Setup walkthrough
+## Discord setup walkthrough
 
 ### 1. Install on your Minecraft server
 
-Stop your NeoForge 1.21.1 server, back up its configuration, and place the release
+Stop your NeoForge 1.21.1 server, back up its configuration, and place the development
 JAR in `mods/` alongside Simple Voice Chat. Start the server once to generate
 `config/svcvclink.json`. Players only need normal Simple Voice Chat.
 
@@ -124,24 +89,24 @@ Open the [Discord Developer Portal](https://discord.com/developers/applications)
 choose **Create / New Application**, and name it something like **SVC Link 1**.
 An application icon is optional.
 
-![Discord application General Information page with the SVC Link 1 name and icon](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/02-application-details.png)
+![Discord application General Information page with the SVC Link 1 name and icon](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-vc-link/setup/02-application-details.png)
 
 ### 3. Open the Bot page
 
 Select **Bot** in the sidebar. If Discord offers an **Add Bot** button, use it.
 
-![Discord Developer Portal sidebar with Bot selected](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/03-bot-menu.png)
+![Discord Developer Portal sidebar with Bot selected](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-vc-link/setup/03-bot-menu.png)
 
 Set the bot's username and icon if you like. A banner is not required.
 
-![Discord Bot settings showing the bot icon, username, and token section](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/04-bot-profile.png)
+![Discord Bot settings showing the bot icon, username, and token section](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-vc-link/setup/04-bot-profile.png)
 
 ### 4. Copy the bot token privately
 
 Under **Token**, use **Reset Token** if needed, then copy the token somewhere
 private. Resetting it invalidates the previous token.
 
-![Reset Token button in Discord bot settings; no token is displayed](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/05-reset-token.png)
+![Reset Token button in Discord bot settings; no token is displayed](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-vc-link/setup/05-reset-token.png)
 
 **Treat tokens like passwords.** Never put them in Minecraft chat, screenshots,
 GitHub, or support messages. Server panels may also log console commands, so
@@ -153,7 +118,7 @@ On the same Bot page, scroll to **Privileged Gateway Intents**, enable
 **Server Members Intent**, and save. **Do this for every bot.** Missing this step
 causes `4014 DISALLOWED_INTENTS` and blocks automatic synchronization.
 
-![Server Members Intent enabled in Discord bot settings](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/06-server-members-intent.png)
+![Server Members Intent enabled in Discord bot settings](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-vc-link/setup/06-server-members-intent.png)
 
 ### 6. Configure and invite your bot
 
@@ -192,7 +157,7 @@ Open SVC's group screen to see Discord participants and native speaking indicato
 shared across groups and reassigned automatically. Human Discord participants
 do not each need a bot.
 
-![Example pool of eight Discord applications named SVC Link 1 through SVC Link 8](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-dvc-link/setup/01-bot-pool.png)
+![Example pool of eight Discord applications named SVC Link 1 through SVC Link 8](https://raw.githubusercontent.com/Jammersmurph/CreateVC-Assets/main/svc-vc-link/setup/01-bot-pool.png)
 
 **Create a bot → add it → invite it → repeat.** Each additional bot adds capacity
 for one more simultaneous Minecraft player, whether in the same group or another group.
@@ -222,7 +187,7 @@ require a Minecraft restart; replacing the mod JAR does.
 
 The bot tokens live in `config/svcvclink.json` on the Minecraft server and must never be committed or sent to clients. The mod attempts owner-only POSIX file permissions. See [Discord configuration](docs/DISCORD-CONFIG.md).
 
-Human Discord channel access inherits from the configured category. Bot identity overrides are managed automatically. Never manually add channel mappings for channels the mod does not own. SVC group passwords are never copied into Discord or stored by this mod.
+For unprotected groups, human Discord channel access inherits from the configured category. Bot identity overrides are managed automatically. Never manually add channel mappings for channels the mod does not own. SVC group passwords are never copied into Discord or stored by this mod.
 
 ## Project layout
 
@@ -230,3 +195,7 @@ Human Discord channel access inherits from the configured category. Bot identity
 - `discord/` — retained TypeScript protocol/experimental harness; not required for production runtime.
 - `protocol/` — shared protocol definitions.
 - `docs/` — architecture and operational documentation.
+
+## Development
+
+[Architecture](docs/ARCHITECTURE.md) · [Packaging](docs/PACKAGING.md) · [Testing](docs/TESTING.md) · [Historical stable notes](docs/RELEASE-0.1.0.md)

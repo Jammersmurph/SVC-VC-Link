@@ -35,7 +35,7 @@ configurations {
     opusBundle { transitive = false }
 }
 def mergedDave = tasks.register('mergedDave', Jar) {
-    archiveFileName = 'svcdvc-libdave-0.2.0.jar'
+    archiveFileName = 'svcvc-libdave-0.2.0.jar'
     destinationDirectory = layout.buildDirectory.dir('generated/libdave')
     from({ configurations.daveBundle.collect { zipTree(it) } }) {
         exclude 'META-INF/MANIFEST.MF'
@@ -48,7 +48,7 @@ def mergedDave = tasks.register('mergedDave', Jar) {
 // NativeUtil uses Class.getResourceAsStream: resources must be in its own JPMS
 // module, not a separate resource-only opus-java-natives Jar-in-Jar module.
 def mergedOpus = tasks.register('mergedOpus', Jar) {
-    archiveFileName = 'svcdvc-opus-java-1.1.1.jar'
+    archiveFileName = 'svcvc-opus-java-1.1.1.jar'
     destinationDirectory = layout.buildDirectory.dir('generated/opus')
     from({ configurations.opusBundle.collect { zipTree(it) } }) {
         exclude 'META-INF/MANIFEST.MF'
@@ -153,7 +153,7 @@ tasks.register('verifyBundledDave') {
             }
             inspect(output.name, zip)
             nested.each { entry ->
-                def tmp = File.createTempFile('svcdvc-nested-', '.jar')
+                def tmp = File.createTempFile('svcvc-nested-', '.jar')
                 try {
                     tmp.bytes = zip.getInputStream(entry).bytes
                     def inner = new java.util.zip.ZipFile(tmp)

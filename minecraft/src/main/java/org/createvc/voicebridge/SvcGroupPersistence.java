@@ -20,7 +20,7 @@ final class SvcGroupPersistence {
         try {
             Object internal = group.getClass().getMethod("getGroup").invoke(group);
             if (internal instanceof PersistentGroupAccessor accessor) {
-                accessor.svcdvclink$setPersistent(true);
+                accessor.svcvclink$setPersistent(true);
                 return group.isPersistent();
             }
         } catch (ReflectiveOperationException | RuntimeException exception) {
