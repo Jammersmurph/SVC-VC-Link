@@ -1,5 +1,9 @@
 # SVC-VC Link
 
+**License:** [PolyForm Shield 1.0.0](LICENSE) · [Required notice](NOTICE) · [Third-party software](THIRD-PARTY-NOTICES.md)
+
+The license permits use, modification and redistribution for noncompeting purposes, subject to its terms. It is not an open-source license. See the full license for the scope of the noncompete and the exceptions.
+
 Bridge **Simple Voice Chat** groups to **Discord**, **Fluxer**, or both. The mod runs on the Minecraft server. Players use their normal Simple Voice Chat clients, with native group entries, speaking indicators and per-person volume controls.
 
 | What you want | Where to start |
