@@ -9,6 +9,7 @@ base { archivesName = 'svc-vc-link' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge { version = '21.1.256' }
 apply from: 'licenses.gradle'
+apply from: 'bukkit.gradle'
 // The in-process LiveKit transport uses JNA supplied by Minecraft.
 def fluxVoice = tasks.register('fluxVoice', Exec) {
     workingDir 'fluxvoice'
@@ -33,9 +34,23 @@ repositories {
 // libdave's API and JNI implementation share packages. They must be one JPMS
 // module, not separate NeoForge Jar-in-Jar libraries. Do not relocate JNI names.
 configurations {
+    jdaBundle { transitive = false }
     tinkBundle { transitive = false }
     daveBundle { transitive = false }
     opusBundle { transitive = false }
+}
+// Some NeoForge versions already expose Jackson on the module path. Keep JDA
+// and its JSON implementation together so all references are relocated.
+def privateJda = tasks.register('privateJda', com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    configurations = [project.configurations.jdaBundle]
+    archiveFileName = 'svcvc-jda-6.7.0.jar'
+    destinationDirectory = layout.buildDirectory.dir('generated/jda')
+    relocate 'com.fasterxml.jackson', 'org.createvc.internal.jackson'
+    exclude 'module-info.class', 'META-INF/versions/**/module-info.class'
+    mergeServiceFiles()
+    manifest.attributes('Automatic-Module-Name': 'org.createvc.jda', 'FMLModType': 'LIBRARY')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
 }
 // GriefLogger exports com.google.protobuf. Isolate Tink's copy and its references
 // in one JPMS module instead of exporting the same package from two modules.
@@ -74,17 +89,17 @@ def mergedOpus = tasks.register('mergedOpus', Jar) {
 }
 dependencies {
     compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.0'
-    jarJar(implementation('net.dv8tion:JDA:6.7.0') {
+    implementation('net.dv8tion:JDA:6.7.0') {
         // Keep opus-java: Discord receive handlers need JDA's decoder even when forwarding raw Opus.
         // Minecraft 1.21.1 strictly pins SLF4J 2.0.9; use its logging API.
         exclude group: 'org.slf4j', module: 'slf4j-api'
         exclude group: 'club.minnced', module: 'opus-java'
-    }) {
-        version {
-            strictly '[6.7.0]'
-            prefer '6.7.0'
-        }
     }
+    jdaBundle 'net.dv8tion:JDA:6.7.0'
+    jdaBundle 'com.fasterxml.jackson.core:jackson-core:2.22.2'
+    jdaBundle 'com.fasterxml.jackson.core:jackson-databind:2.22.2'
+    jdaBundle 'com.fasterxml.jackson.core:jackson-annotations:2.22'
+    jarJar files(privateJda)
     // Minecraft 1.21.1 does not load ordinary libraries from the classpath automatically.
     additionalRuntimeClasspath('net.dv8tion:JDA:6.7.0') {
         exclude group: 'club.minnced', module: 'opus-java'
@@ -114,10 +129,7 @@ dependencies {
             'com.squareup.okio:okio-jvm:3.18.1',
             'org.jetbrains.kotlin:kotlin-stdlib:2.2.21',
             'org.apache.commons:commons-collections4:4.6.0',
-            'net.sf.trove4j:core:3.1.0',
-            'com.fasterxml.jackson.core:jackson-core:2.22.2',
-            'com.fasterxml.jackson.core:jackson-databind:2.22.2',
-            'com.fasterxml.jackson.core:jackson-annotations:2.22'
+            'net.sf.trove4j:core:3.1.0'
     ].each { coordinate -> jarJar(coordinate) { transitive = false } }
     tinkBundle 'com.google.crypto.tink:tink:1.18.0'
     tinkBundle 'com.google.protobuf:protobuf-java:4.28.2'
@@ -192,9 +204,9 @@ tasks.register('verifyBundledDave') {
                     'club/minnced/opus/util/NativeUtil.class',
                     'org/apache/commons/collections4/map/CaseInsensitiveMap.class',
                     'gnu/trove/map/TLongObjectMap.class',
-                    'com/fasterxml/jackson/core/JsonFactory.class',
-                    'com/fasterxml/jackson/databind/ObjectMapper.class',
-                    'com/fasterxml/jackson/annotation/JsonProperty.class',
+                    'org/createvc/internal/jackson/core/JsonFactory.class',
+                    'org/createvc/internal/jackson/databind/ObjectMapper.class',
+                    'org/createvc/internal/jackson/annotation/JsonProperty.class',
                     'com/google/crypto/tink/subtle/XChaCha20Poly1305.class',
                     'org/createvc/internal/protobuf/MessageLite.class',
                     'natives/linux-x86-64/libdave-jvm.so',
@@ -223,7 +235,7 @@ tasks.register('verifyPackagedRuntime', JavaExec) {
         def platform = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.findAll {
             it.moduleVersion.id.group in platformGroups
         }.collect { it.file.absolutePath }
-        def target = project.hasProperty('universal') ? file("fabric/build/universal/SVC-VC-Link-1.21.1-${version}.jar") :
+        def target = project.hasProperty('universal') ? file("fabric/build/universal/SVC-VC-Link-${version}.jar") :
                 tasks.named('jar').get().archiveFile.get().asFile
         args = [target.absolutePath] + platform
     }

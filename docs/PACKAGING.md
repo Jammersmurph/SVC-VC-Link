@@ -10,14 +10,33 @@ The NeoForge base uses Mojang names. Loom compiles the shared sources under
 `org.createvc.fabricbridge` and remaps that copy to Fabric intermediary names.
 Each loader selects its own entry point, SVC registration and mixin configuration.
 Both use the same native transport and nested libraries in `META-INF/jarjar/`.
-`verifyUniversal` checks both dependency lists and entry points. The final
+`verifyUniversal` checks the dependency lists, entry points, `plugin.yml` and
+the classes in `META-INF/svcvc/bukkit.jar`, including a check for accidental
+Minecraft or mod-loader references in the plugin runtime. The final
 runtime probe tests the packaged audio libraries, not a live call.
+
+## Bukkit-compatible servers
+
+`bukkit.gradle` compiles the shared voice and command sources against the Spigot
+API. `plugin.yml` declares a dependency on the Bukkit edition of `voicechat`.
+The bootstrap targets Java 17 bytecode for older Paper scanners; the runtime
+still requires Java 21 or newer. The plugin loads its own implementation and
+the same bundled libraries in a private class loader. It uses the server's
+Bukkit, Brigadier, and SVC APIs. No dependency downloader or client plugin is needed.
+
+The Bukkit runtime registers through `BukkitVoicechatService`, forwards the
+server tick via the Bukkit scheduler and uses Bukkit players for SVC's native
+roster packets. SVC group retention uses the persistence flag instead of a
+mod-loader mixin. Check both adapter messages when updating SVC.
 
 ## Fluxer
 
 On Linux x86-64, Gradle builds `minecraft/fluxvoice` with Go 1.26.8+ and GCC as a shared library. `processResources` embeds `linux-x86-64/libfluxvoice.so` in the mod. Minecraft supplies JNA. The mod loads the library when Fluxer is enabled; no Go installation or separate process is required at runtime. Other build hosts omit the library.
 
 ## Discord
+
+`privateJda` bundles JDA and relocates its Jackson dependencies to avoid
+duplicate modules on NeoForge servers that supply their own Jackson.
 
 `privateTink` packages Tink with its own relocated Protobuf classes. This avoids a Java module conflict with GriefLogger, which also exports `com.google.protobuf`.
 

@@ -1,0 +1,15 @@
+name: SVC-VC-Link
+version: '${version}'
+main: org.createvc.bukkit.BukkitBridge
+api-version: '1.18'
+depend: [voicechat]
+website: https://jammersmurph.github.io/svc-vc/
+description: Link Simple Voice Chat groups to Discord and Fluxer.
+commands:
+  svcvc:
+    description: Show voice participants or manage voice bridges
+    aliases: [svcdvc]
+permissions:
+  svcvclink.admin:
+    description: Manage Discord and Fluxer connections and configuration
+    default: op

@@ -16,8 +16,9 @@ The following dependencies use the [Apache License 2.0](licenses/apache-2.0.txt)
 - Google Tink
 
 The bridge repackages the opus-java modules together and the libdave-jvm
-modules together. Builds with a private Tink bundle relocate Protobuf and
-Tink's references to it to avoid Java module conflicts. Additional terms:
+modules together. To avoid Java module conflicts, private bundles relocate
+Protobuf and Tink's references to it, and Jackson and JDA's references to it.
+Additional terms:
 
 - [Discord libdave](licenses/libdave-license.txt)
 - [Opus](licenses/opus-license.txt)

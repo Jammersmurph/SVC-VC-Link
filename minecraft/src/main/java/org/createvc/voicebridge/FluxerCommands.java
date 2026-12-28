@@ -172,11 +172,11 @@ final class FluxerCommands {
     }
 
     private static void say(CommandSourceStack source,String message) {
-        source.sendSuccess(() -> Component.literal(message),false);
+        source.sendSystemMessage(Component.literal(message));
     }
 
     private static void link(CommandSourceStack source,String label,ClickEvent.Action action,String value) {
-        source.sendSuccess(() -> Component.literal(label).withStyle(s -> s.withClickEvent(new ClickEvent(action,value))),false);
+        source.sendSystemMessage(ServerPlatform.link(label, action, value));
     }
 
     private static int failure(CommandSourceStack source) {

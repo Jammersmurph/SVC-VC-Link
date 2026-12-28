@@ -2,7 +2,7 @@
 
 For a beginner walkthrough, start with the [step-by-step setup guide](SETUP.md).
 
-The server mod creates `config/svcvclink.json` on first startup on both loaders. This example shows only the `discord` section. Keep `fluxer` and `presence` alongside it.
+The bridge creates `config/svcvclink.json` in the server directory on first startup, including on Paper, Purpur and Spigot. This example shows only the `discord` section. Keep `fluxer` and `presence` alongside it.
 
 ```json
 {

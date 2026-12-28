@@ -11,19 +11,19 @@ linking, companion client mod, separate service, or bot code to write.
 
 ## Before you start
 
-- Minecraft **1.21.1** and Java **21**, with either **NeoForge 21.1.x** or **Fabric Loader 0.16.14+** and [Fabric API](https://modrinth.com/mod/fabric-api).
-- Use the same universal JAR on either server. Install Simple Voice Chat for the chosen loader. Remove older bridge JARs before starting; keep the configuration files for migration.
+- A [supported server and Minecraft version](COMPATIBILITY.md), with Java 21 or the newer Java version required by your server.
+- Use the same universal JAR on all supported servers. Install Simple Voice Chat for the chosen platform. Remove older bridge JARs before starting; keep the configuration files for migration.
 - Simple Voice Chat installed and working, including its UDP port configuration.
   The Discord bridge was tested with **SVC 2.6.27** and NeoForge **21.1.250** on Linux x86-64.
 - Permission to manage your Discord server and invite bots.
 - Access to your Minecraft server's files and operator commands.
 
-## 1. Install the mod
+## 1. Install the bridge
 
 1. Stop your Minecraft server and back up its configuration.
-2. Put the SVC-VC Link JAR in the server's `mods/` folder alongside Simple Voice Chat.
+2. Put the SVC-VC Link JAR alongside Simple Voice Chat in `plugins/` on Paper, Purpur or Spigot, or `mods/` on Fabric or NeoForge.
    Remove any older SVC-VC Link JAR first.
-3. Start the server. The mod creates `config/svcvclink.json`.
+3. Start the server. The bridge creates `config/svcvclink.json`.
 
 Do not distribute that JSON file with a modpack: it will contain private bot tokens.
 

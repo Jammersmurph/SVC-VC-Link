@@ -58,6 +58,10 @@ public final class PackagedRuntimeProbe {
                 loader.loadClass("net.dv8tion.jda.api.JDABuilder")
                         .getMethod("createLight", String.class, java.util.Collection.class)
                         .invoke(null, "packaging-test-not-a-real-token", List.of());
+                var data = loader.loadClass("net.dv8tion.jda.api.utils.data.DataObject");
+                var parsed = data.getMethod("fromJson", String.class).invoke(null, "{\"voice\":\"ready\"}");
+                if (!"ready".equals(data.getMethod("getString", String.class).invoke(parsed, "voice")))
+                    throw new AssertionError("JDA's private Jackson failed to parse JSON");
                 System.out.println("Packaged runtime verified: DAVE protocol " + protocol
                         + ", native handles, JDA adapter/builder, Opus and Tink");
             }

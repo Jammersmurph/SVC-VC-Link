@@ -89,7 +89,8 @@ remapJar.dependsOn unpack
 
 def universal = tasks.register('universalJar', Jar) {
     dependsOn remapJar
-    archiveFileName = "SVC-VC-Link-1.21.1-${version}.jar"
+    manifest.attributes('paperweight-mappings-namespace': 'mojang')
+    archiveFileName = "SVC-VC-Link-${version}.jar"
     destinationDirectory = layout.buildDirectory.dir('universal')
     duplicatesStrategy = DuplicatesStrategy.FAIL
     from(zipTree(baseJar)) { exclude 'META-INF/MANIFEST.MF', 'META-INF/jarjar/*.jar' }
@@ -109,12 +110,33 @@ tasks.register('verifyUniversal') {
             def fabricJars = fabric.jars*.file as Set
             if (!neoJars || neoJars != fabricJars)
                 throw new GradleException('Loader dependency lists differ')
-            def required = ['META-INF/neoforge.mods.toml', 'svcvclink.mixins.json',
+            def required = ['plugin.yml', 'org/createvc/bukkit/BukkitBridge.class', 'META-INF/svcvc/bukkit.jar',
+                            'META-INF/neoforge.mods.toml', 'svcvclink.mixins.json',
                             'org/createvc/voicebridge/NeoForgeBridge.class', fabric.accessWidener]
             required.addAll(fabric.mixins)
             required.addAll(neoJars)
             fabric.entrypoints.values().flatten().each { required.add(it.replace('.', '/') + '.class') }
             required.each { if (!zip.getEntry(it)) throw new GradleException("Missing universal entry: $it") }
+            def descriptor = zip.getInputStream(zip.getEntry('plugin.yml')).getText('UTF-8')
+            if (!descriptor.contains("version: '${project.version}'") || !descriptor.contains('depend: [voicechat]'))
+                throw new GradleException("Incorrect Bukkit plugin descriptor")
+            def runtime = [] as Set
+            new java.util.zip.ZipInputStream(zip.getInputStream(zip.getEntry('META-INF/svcvc/bukkit.jar'))).withCloseable { nested ->
+                for (def item = nested.nextEntry; item != null; item = nested.nextEntry) {
+                    runtime.add(item.name)
+                    // Fully-qualified references can bypass the Bukkit import rewrite.
+                    if (item.name.endsWith('.class')) {
+                        def constants = new String(nested.readAllBytes(), 'ISO-8859-1')
+                        if (['net/minecraft/', 'net/neoforged/', 'net/fabricmc/'].any { constants.contains(it) })
+                            throw new GradleException("Mod-only reference in Bukkit class: ${item.name}")
+                    }
+                }
+            }
+            ['PluginRuntime', 'VoicechatIntegration', 'SvcVcLink', 'ServerPlatform', 'SvcGroupPersistence',
+             'SvcVirtualMembers', 'FluxerBridge', 'DiscordBotManager'].each {
+                if (!runtime.contains("org/createvc/bukkitbridge/${it}.class".toString()))
+                    throw new GradleException("Missing Bukkit implementation: $it")
+            }
         }
     }
 }

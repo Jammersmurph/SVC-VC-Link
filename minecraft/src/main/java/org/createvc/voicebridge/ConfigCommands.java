@@ -16,30 +16,30 @@ import java.util.function.BooleanSupplier;
 public final class ConfigCommands {
     public static LiteralArgumentBuilder<CommandSourceStack> create(BooleanSupplier reload, Runnable sync) {
         var command = Commands.literal("config").executes(context -> {
-            context.getSource().sendSuccess(() -> Component.literal(
+            context.getSource().sendSystemMessage(Component.literal(
                     "Discord: /svcvc discord config show | guild <id> | category <id> | enabled <true|false> | maxBots <count> "
-                            + "| privateRoles <list|add|remove|clear>. " + SHARED_HELP), false);
+                            + "| privateRoles <list|add|remove|clear>. " + SHARED_HELP));
             return 1;
         });
         command.then(Commands.literal("show").executes(context -> {
             try {
                 var data = DiscordTokenConfig.load();
-                context.getSource().sendSuccess(() -> Component.literal("Discord guild=" + data.guildId
+                context.getSource().sendSystemMessage(Component.literal("Discord guild=" + data.guildId
                         + "; category=" + data.categoryId + "; enabled=" + BridgeConfig.settings().enabled
                         + "; maxBots=" + BridgeConfig.settings().maxIdentities + "; configured bots=" + data.botTokens.size()
                          + "; owned channels=" + data.channelMappings.size()
                          + "; privateGroupRoleIds=" + data.privateGroupRoleIds
                         + "; presenceMessages=" + BridgeConfig.settings().messages
                         + "; presenceActionBar=" + BridgeConfig.settings().actionBar
-                        + "; presenceGroupList=" + BridgeConfig.settings().groupList), false);
+                        + "; presenceGroupList=" + BridgeConfig.settings().groupList));
                 return 1;
             } catch (IOException exception) { return failure(context.getSource(), "Cannot read Discord configuration; contents hidden."); }
         }));
         command.then(privateRoles(context -> {
             try {
                 var roles = DiscordTokenConfig.load().privateGroupRoleIds;
-                context.getSource().sendSuccess(() -> Component.literal("Private-group roles: " + roles
-                        + ". Administrators always have access; an empty list means administrators and bridge bots only."), false);
+                context.getSource().sendSystemMessage(Component.literal("Private-group roles: " + roles
+                        + ". Administrators always have access; an empty list means administrators and bridge bots only."));
                 return 1;
             } catch (IOException exception) { return failure(context.getSource(), "Cannot read private-group role settings."); }
         }, (source, operation, roleId) -> editPrivateRole(source, operation, roleId, sync)));
@@ -50,9 +50,9 @@ public final class ConfigCommands {
                         if (BridgeConfig.settings().enabled) return failure(source, "Disable Discord first: /svcvc discord config enabled false");
                         try {
                             DiscordTokenConfig.setDestination(field, StringArgumentType.getString(context, "id"));
-                            source.sendSuccess(() -> Component.literal("Saved Discord " + field + ". "
+                            source.sendSystemMessage(Component.literal("Saved Discord " + field + ". "
                                     + (field.equals("guild") ? "If the guild changed, its old category was cleared; set category next. " : "")
-                                    + "Use /svcvc discord bot invite <slot>, then enable Discord when setup is complete."), false);
+                                    + "Use /svcvc discord bot invite <slot>, then enable Discord when setup is complete."));
                             return 1;
                         } catch (IOException exception) {
                             // These helpers never include credentials or file contents in messages.
@@ -79,8 +79,8 @@ public final class ConfigCommands {
                         return failure(source, "Could not save bridge settings; check file permissions.");
                     }
                     boolean applied = reload.getAsBoolean();
-                    source.sendSuccess(() -> Component.literal("Discord enabled=" + value + " saved. "
-                            + (applied ? "Gateway update requested." : "Gateway update failed; check logs.")), false);
+                    source.sendSystemMessage(Component.literal("Discord enabled=" + value + " saved. "
+                            + (applied ? "Gateway update requested." : "Gateway update failed; check logs.")));
                     return applied ? 1 : 0;
                 })));
         command.then(Commands.literal("maxBots").then(Commands.argument("count", IntegerArgumentType.integer(1))
@@ -93,8 +93,8 @@ public final class ConfigCommands {
                         return failure(source, "Could not save bridge settings; check file permissions.");
                     }
                     boolean applied = reload.getAsBoolean();
-                    source.sendSuccess(() -> Component.literal("Discord bot capacity=" + value + " saved. "
-                            + (applied ? "Gateway update requested." : "Gateway update failed; check logs.")), false);
+                    source.sendSystemMessage(Component.literal("Discord bot capacity=" + value + " saved. "
+                            + (applied ? "Gateway update requested." : "Gateway update failed; check logs.")));
                     return applied ? 1 : 0;
                 })));
         return withPresence(command);
@@ -127,7 +127,7 @@ public final class ConfigCommands {
                         } catch (IOException | RuntimeException exception) {
                             return failure(context.getSource(), "Could not save presence settings; check file permissions.");
                         }
-                        context.getSource().sendSuccess(() -> Component.literal(setting + "=" + value + " saved for both platforms."), false);
+                        context.getSource().sendSystemMessage(Component.literal(setting + "=" + value + " saved for both platforms."));
                         return 1;
                     })));
         }
@@ -144,8 +144,8 @@ public final class ConfigCommands {
         try {
             DiscordTokenConfig.editPrivateRole(operation, roleId);
             sync.run();
-            source.sendSuccess(() -> Component.literal("Private-group roles saved; channel synchronization requested. "
-                    + "No restart required. Check /svcvc discord status and sync logs for completion."), false);
+            source.sendSystemMessage(Component.literal("Private-group roles saved; channel synchronization requested. "
+                    + "No restart required. Check /svcvc discord status and sync logs for completion."));
             return 1;
         } catch (IOException exception) {
             return failure(source, "Cannot save private-group roles. Use valid role IDs, not @everyone (maximum 30 roles).");

@@ -44,7 +44,7 @@ jobs:
       - run: gradle verifyPackagedRuntime -Puniversal --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: svc-vc-link-universal-1.21.1-${{ github.sha }}
+          name: svc-vc-link-universal-${{ github.sha }}
           path: minecraft/fabric/build/universal/*.jar
           if-no-files-found: error
           retention-days: 14
@@ -58,9 +58,9 @@ jobs:
     steps:
       - uses: actions/download-artifact@v4
         with:
-          name: svc-vc-link-universal-1.21.1-${{ github.sha }}
+          name: svc-vc-link-universal-${{ github.sha }}
           path: release
-      - run: mv release/*.jar "release/SVC-VC-Link-1.21.1-dev-${GITHUB_SHA:0:7}.jar"
+      - run: mv release/*.jar "release/SVC-VC-Link-dev-${GITHUB_SHA:0:7}.jar"
       - name: Publish immutable pre-release
         env:
           GH_TOKEN: ${{ github.token }}
@@ -72,6 +72,6 @@ jobs:
             --repo "$GITHUB_REPOSITORY" \
             --target "$GITHUB_SHA" \
             --title "SVC-VC Link · Dev build ${GITHUB_SHA:0:7}" \
-            --notes "Universal Minecraft 1.21.1 server preview for NeoForge and Fabric. Requires Simple Voice Chat and, on Fabric, Fabric API." \
+            --notes "Universal server preview. Install in plugins/ on Paper, Purpur or Spigot, or mods/ on supported Fabric and NeoForge versions. Requires Simple Voice Chat. See [server compatibility](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/COMPATIBILITY.md)." \
             --prerelease \
             --latest=false

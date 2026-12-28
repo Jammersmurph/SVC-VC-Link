@@ -1,6 +1,6 @@
 # SVC-VC Link configuration and upgrades
 
-Stop the server, back up `config/`, and replace the old bridge JAR with one universal SVC-VC Link JAR. NeoForge, Fabric and Simple Voice Chat use the ID `svcvclink`. Do not load both versions. Update any server scripts that match the previous ID or JAR name.
+Stop the server, back up `config/`, and replace the old bridge JAR with one universal SVC-VC Link JAR. Install it in `plugins/` on Paper, Purpur or Spigot, or `mods/` on Fabric or NeoForge. Use the [matching Simple Voice Chat build](COMPATIBILITY.md). Do not load both versions. Update any server scripts that match the previous ID or JAR name.
 
 On first start, **leave `config/svcvclink.json` absent**. The mod imports these files from `config/` when present:
 
@@ -47,7 +47,7 @@ In 0.2.2 and later, each limit accepts a positive integer above or below 30. Use
 
 ## Platform commands (0.2.2+)
 
-Operators can use the same commands for either platform. Omit `/` in the server console.
+Operators can use the same commands for either platform. On Bukkit-compatible servers, grant `svcvclink.admin` to delegate operator commands. Players can use `/svcvc participants` without it. Omit `/` in the server console.
 
 | Task | Discord | Fluxer |
 | --- | --- | --- |

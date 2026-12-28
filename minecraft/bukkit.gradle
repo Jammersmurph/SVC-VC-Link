@@ -1,0 +1,49 @@
+// Compile the shared bridge against Bukkit without loading mapped Minecraft classes.
+// Keep this implementation private to the plugin's loader, including its copies of JDA etc.
+repositories {
+    maven {
+        url = 'https://hub.spigotmc.org/nexus/content/repositories/snapshots/'
+        content { includeGroup 'org.spigotmc' }
+    }
+}
+def sharedBukkit = tasks.register('bukkitSources', Sync) {
+    from 'src/main/java'
+    exclude '**/NeoForgeBridge.java', '**/mixin/**', '**/ServerPlatform.java', '**/SvcGroupPersistence.java'
+    into layout.buildDirectory.dir('generated/bukkitSources')
+    filteringCharset = 'UTF-8'
+    filter { String line ->
+        if (line == '@ForgeVoicechatPlugin' || line == 'import de.maxhenkel.voicechat.api.ForgeVoicechatPlugin;') return null
+        if (line.startsWith('import net.minecraft.')) {
+            return 'import org.createvc.bukkitbridge.ServerPlatform.' + line.substring(line.lastIndexOf('.') + 1)
+        }
+        line.replace('org.createvc.voicebridge', 'org.createvc.bukkitbridge')
+    }
+}
+sourceSets {
+    bukkitBootstrap {}
+    bukkit {
+        java.srcDir sharedBukkit
+        compileClasspath += configurations.compileClasspath
+    }
+}
+// Older Paper bytecode scanners do not understand class version 65. The nested
+// implementation still runs on Java 21+, outside the plugin bytecode converter.
+tasks.named('compileBukkitBootstrapJava') { options.release = 17 }
+dependencies {
+    bukkitBootstrapCompileOnly('org.spigotmc:spigot-api:1.18.2-R0.1-SNAPSHOT') { transitive = false }
+    bukkitCompileOnly('net.md-5:bungeecord-chat:1.16-R0.4') { transitive = false }
+}
+configurations.bukkitCompileOnly.extendsFrom(configurations.bukkitBootstrapCompileOnly)
+def pluginRuntime = tasks.register('bukkitRuntime', Jar) {
+    archiveFileName = 'bukkit.jar'
+    destinationDirectory = layout.buildDirectory.dir('generated/plugin')
+    from(sourceSets.bukkit.output.classesDirs) { include 'org/createvc/bukkitbridge/**' }
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+tasks.named('jar') {
+    from(sourceSets.bukkitBootstrap.output.classesDirs)
+    from(pluginRuntime) { into 'META-INF/svcvc' }
+    from('src/bukkit/resources') { expand version: project.version }
+    manifest.attributes('paperweight-mappings-namespace': 'mojang')
+}

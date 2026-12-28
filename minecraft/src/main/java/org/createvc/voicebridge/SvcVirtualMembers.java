@@ -1,7 +1,5 @@
 package org.createvc.voicebridge;
 
-import net.minecraft.server.level.ServerPlayer;
-
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.util.UUID;
@@ -23,22 +21,22 @@ final class SvcVirtualMembers {
         setGroup = state.getMethod("setGroup", UUID.class);
         updateConstructor = Class.forName("de.maxhenkel.voicechat.net.PlayerStatePacket").getConstructor(state);
         removeConstructor = Class.forName("de.maxhenkel.voicechat.net.RemovePlayerStatePacket").getConstructor(UUID.class);
-        send = Class.forName("de.maxhenkel.voicechat.net.NetManager").getMethod("sendToClient", ServerPlayer.class, packet);
+        send = Class.forName("de.maxhenkel.voicechat.net.NetManager").getMethod("sendToClient", ServerPlatform.RECIPIENT, packet);
         voiceEvents = Class.forName("de.maxhenkel.voicechat.Voicechat").getField("SERVER").get(null);
-        compatible = voiceEvents.getClass().getMethod("isCompatible", ServerPlayer.class);
+        compatible = voiceEvents.getClass().getMethod("isCompatible", ServerPlatform.RECIPIENT);
     }
 
-    boolean canSend(ServerPlayer recipient) throws ReflectiveOperationException {
+    boolean canSend(Object recipient) throws ReflectiveOperationException {
         return (Boolean) compatible.invoke(voiceEvents, recipient);
     }
 
-    void upsert(ServerPlayer recipient, VirtualDiscordRoster.Entry member) throws ReflectiveOperationException {
+    void upsert(Object recipient, VirtualDiscordRoster.Entry member) throws ReflectiveOperationException {
         Object state = stateConstructor.newInstance(member.id(), member.name(), false, false);
         setGroup.invoke(state, member.groupId());
         send.invoke(null, recipient, updateConstructor.newInstance(state));
     }
 
-    void remove(ServerPlayer recipient, UUID memberId) throws ReflectiveOperationException {
+    void remove(Object recipient, UUID memberId) throws ReflectiveOperationException {
         send.invoke(null, recipient, removeConstructor.newInstance(memberId));
     }
 }
