@@ -1,6 +1,11 @@
 # Server compatibility — 0.3.0 preview
 
-Choose one JAR from the [pre-releases](https://github.com/Jammersmurph/SVC-VC-Link/releases). Match the exact Minecraft version for modded servers. Paper, Purpur and Spigot share the `bukkit` JAR. Folia uses `folia`. The stable **0.2.1** download is for Minecraft **1.21.1** on Fabric and NeoForge only.
+Choose **one** of six JARs from the [preview release](https://github.com/Jammersmurph/SVC-VC-Link/releases). The stable **0.2.1** download is for Minecraft **1.21.1** on Fabric and NeoForge only.
+
+- **Paper, Purpur, Spigot or Folia:** use `bukkit`. The plugin automatically switches schedulers on Folia.
+- **NeoForge:** use `neoforge` for all listed versions.
+- **Forge:** use `forge` for both listed versions.
+- **Fabric:** choose the build for **1.16.5 and 1.18.2**, **1.19.2–1.21.11**, or **26.x**. Only the versions listed below are enabled.
 
 Install SVC-VC Link **once, on the server**. Install [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat/versions) (SVC) for the same Minecraft version and platform alongside it. Players use their regular SVC client.
 
@@ -19,7 +24,7 @@ Some plugin server projects skip Minecraft releases. The table lists available s
 ## Requirements
 
 - **Java:** use Java 21 for the listed 1.x versions and Java 25 for 26.x. The bridge needs Java 21 even on older servers.
-- **Plugin servers:** use the Bukkit SVC plugin (tested with 2.6.28). Folia needs the dedicated Folia bridge for region scheduling.
+- **Plugin servers:** use the Bukkit SVC plugin (tested with 2.6.28).
 - **Fabric:** add [Fabric API](https://modrinth.com/mod/fabric-api) for your game version. Use Loader 0.16.14 or newer through Minecraft 1.21.8, 0.18.4+ for 1.21.9–1.21.11 and 0.20.1+ for 26.x.
 - **NeoForge and Forge:** use the loader for the exact Minecraft release. Forge tests used 43.5.2 and 47.4.32.
 - **Fluxer voice:** Linux x86-64 and LiveKit. [Self-hosted setup](https://jammersmurph.github.io/svc-vc/self-hosted.html).
@@ -40,4 +45,4 @@ For **1.20 Fabric**, use the 1.20.1 builds of SVC 2.6.28 and Fabric API 0.92.13.
 
 Start the server and look for `Registering events for 'svcvclink'`, `SVC group persistence adapter verified` and `SVC virtual-member packet adapter verified`. Run `/svcvc discord status` and `/svcvc fluxer status`. New installations start with both providers disabled. The private file is `config/svcvclink.json` in the server directory on all platforms.
 
-Dedicated-server checks cover startup, SVC adapters, configuration, commands, reload and shutdown. Some plugin versions were checked with the previous preview. These checks do not establish end-to-end voice quality on every combination. Follow the [in-game test](TESTING.md#dedicated-server-test) before switching a live server.
+Dedicated-server checks cover startup, SVC adapters, configuration, commands, reload and shutdown. The compatibility matrix was tested with version-specific builds and the bundles were checked on representative servers. Follow the [in-game test](TESTING.md#dedicated-server-test) before switching a live server.

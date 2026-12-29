@@ -6,22 +6,24 @@ Edit the shared bridge under `minecraft/src/main/java/`. Set `version` once in
 `minecraft/gradle.properties`. `minecraft/targets.json` controls CI and packaging.
 Run `python3 distribute.py` from `minecraft/` or add `--loader fabric` to work
 on one platform. Only distribute files under `build/distributions/<loader>/`.
-Every JAR has an adjacent SHA-256 file. See [testing](TESTING.md).
+The full build writes one `build/distributions/SHA256SUMS` file. See [testing](TESTING.md).
 
 NeoForge uses Mojang names. Loom compiles Fabric against 1.18.2 for the
 legacy command API and 1.21.1 for newer versions. It remaps pre-26.x builds to
 intermediary names. Minecraft 26.x uses the official namespace. Forge uses
-ModDevGradle's legacy plugin and SRG mappings. Compatible targets reuse the
-same compiled classes with exact Minecraft dependencies. Verify each new
+ModDevGradle's legacy plugin and SRG mappings. Every group in the matrix
+produces one JAR listing all supported versions. Add compatible versions to
+the existing group. CI rejects overlapping groups and more than ten JARs.
+Verify each new
 target on a dedicated server before adding it to the release matrix.
 
 CI builds the shared libraries and transport once, then packages each loader
 in a separate job. `distribute.py` checks loader descriptors, nested libraries,
 entry points, licenses and the plugin runtime. The audio probe exercises the
 packaged dependencies offline. Pushes to `dev` publish a combined pre-release
-containing separate files. After checking all servers, dispatch CI on `dev`
-with `publish_targets` to publish one pre-release per `v<version>-<target>`.
-Existing releases are never overwritten.
+containing six JARs and one checksum list. To mark a published revision,
+dispatch CI on `dev` with `tag_loaders` to add `v<version>-<loader>` Git tags
+to that same commit without creating extra releases.
 
 ## Bukkit-compatible servers
 
@@ -36,7 +38,7 @@ The Bukkit runtime registers through `BukkitVoicechatService`, forwards the
 server tick via the Bukkit scheduler and uses Bukkit players for SVC's native
 roster packets. SVC group retention uses the persistence flag instead of a
 mod-loader mixin. Check both adapter messages when updating SVC.
-Folia has a separate plugin descriptor. Its global scheduler serializes
+The same plugin detects Folia at runtime. Its global scheduler serializes
 bridge ticks and player commands. Entity schedulers deliver player messages.
 
 ## Fluxer

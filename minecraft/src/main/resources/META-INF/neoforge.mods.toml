@@ -1,5 +1,5 @@
 modLoader="javafml"
-loaderVersion="[4,)"
+loaderVersion="[3,)"
 license="PolyForm Shield License 1.0.0"
 
 [[mods]]
@@ -16,7 +16,7 @@ config="svcvclink.mixins.json"
 [[dependencies.svcvclink]]
 modId="neoforge"
 type="required"
-versionRange="[21.0.167,)"
+versionRange="[20.5.0-beta,)"
 ordering="NONE"
 side="BOTH"
 
@@ -28,8 +28,8 @@ ordering="NONE"
 side="BOTH"
 
 [[dependencies.svcvclink]]
-modId="voicechat_api"
+modId="voicechat"
 type="required"
-versionRange="[2.6.0,)"
+versionRange="[0,)"
 ordering="AFTER"
 side="BOTH"

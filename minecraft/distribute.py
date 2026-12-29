@@ -15,8 +15,28 @@ VERSION = re.search(r"^version=(\S+)$", (ROOT / "gradle.properties").read_text()
 TARGETS = json.loads((ROOT / "targets.json").read_text())
 DIST = ROOT / "build/distributions"
 DESCRIPTORS = {"fabric": "fabric.mod.json", "neoforge": "META-INF/neoforge.mods.toml",
-               "forge": "META-INF/mods.toml", "bukkit": "plugin.yml", "folia": "plugin.yml"}
-LEGACY_LIBS = ("META-INF/jarjar/jna-", "META-INF/jarjar/slf4j-api-")
+               "forge": "META-INF/mods.toml", "bukkit": "plugin.yml"}
+MAX_JARS = 10
+
+
+def bundles(loader):
+    """One binary per compatible API/mapping, regardless of the number of game versions."""
+    seen = set()
+    for mapping, versions in TARGETS[loader].items():
+        require(versions and len(set(versions)) == len(versions) and seen.isdisjoint(versions),
+                f"Empty or overlapping {loader} version groups")
+        seen.update(versions)
+        key = loader
+        if loader == "fabric":
+            separator = "and" if mapping == "legacy" else "to"
+            key += f"-{versions[0]}-{separator}-{versions[-1]}"
+        yield key, mapping, versions
+
+
+def check_matrix():
+    keys = [key for loader in TARGETS for key, _, _ in bundles(loader)]
+    require(len(keys) == len(set(keys)), "Conflicting bundle names")
+    require(0 < len(keys) <= MAX_JARS, f"Release would exceed the {MAX_JARS}-JAR limit")
 
 
 def inputs(loader, mapping):
@@ -28,39 +48,27 @@ def inputs(loader, mapping):
         return ROOT / f"fabric/build/libs/svc-vc-link-fabric-{VERSION}.jar"
     if loader == "forge":
         return ROOT / f"forge/build/libs/svc-vc-link-forge-{VERSION}.jar"
-    if loader in ("bukkit", "folia"):
+    if loader == "bukkit":
         return ROOT / f"build/libs/svc-vc-link-bukkit-{VERSION}.jar"
     return ROOT / f"build/libs/svc-vc-link-{VERSION}.jar"
 
 
-def descriptor(raw, loader, mc):
-    # Older SVC releases provide their API directly, without a separate voicechat_api mod.
-    embedded_api = mc in {"1.19.3", "1.19.4", "1.20.2", "1.20.3", "1.20.4", "1.20.5", "1.20.6",
-                          "1.21.2", "1.21.3", "1.21.6"}
+def descriptor(raw, loader, mapping, versions):
     if loader == "fabric":
         mod = json.loads(raw)
-        mod["depends"]["minecraft"] = "=" + mc
-        if embedded_api:
+        mod["depends"]["minecraft"] = ["=" + mc for mc in versions]
+        if mapping == "intermediary":
+            # 2.4 and 2.5 provide the voicechat API inside the voicechat mod.
             del mod["depends"]["voicechat_api"]
-        if mc == "1.16.5":
+        if mapping == "legacy":
             mod["depends"]["fabric"] = mod["depends"].pop("fabric-api")
-        elif mc == "1.18.2":
-            mod["jars"] = [lib for lib in mod["jars"] if not lib["file"].startswith(LEGACY_LIBS)]
-        if mc.startswith("26."):
-            mod["depends"].update(java=">=25", fabricloader=">=0.20.0")
-        elif mc in ("1.21.9", "1.21.10", "1.21.11"):
-            mod["depends"]["fabricloader"] = ">=0.18.4"
+        if mapping == "named":
+            mod["depends"].update(java=">=25", fabricloader=">=0.20.1")
         return json.dumps(mod, indent=2).encode()
-    if loader == "folia":
-        return raw + b"\nfolia-supported: true\n"
     if loader == "bukkit":
         return raw
-    text = re.sub(r'(?s)(modId="minecraft".*?versionRange=")[^"]+', rf'\g<1>[{mc}]', raw.decode(), count=1)
-    if loader == "neoforge":
-        if mc.startswith("1.20."):
-            text = text.replace("[21.0.167,)", "[20.5.0-beta,)").replace('loaderVersion="[4,)"', 'loaderVersion="[3,)"')
-        if embedded_api:
-            text = text.replace('modId="voicechat_api"', 'modId="voicechat"').replace('[2.6.0,)', '[0,)')
+    allowed = ",".join(f"[{mc}]" for mc in versions)
+    text = re.sub(r'(?s)(modId="minecraft".*?versionRange=")[^"]+', rf'\g<1>{allowed}', raw.decode(), count=1)
     return text.encode()
 
 
@@ -69,7 +77,7 @@ def require(ok, message):
         raise ValueError(message)
 
 
-def verify(path, loader, mapping, mc):
+def verify(path, loader, mapping, versions):
     with ZipFile(path) as jar:
         names = set(jar.namelist())
         require(len(names) == len(jar.namelist()) and jar.testzip() is None, f"Invalid ZIP: {path}")
@@ -82,7 +90,7 @@ def verify(path, loader, mapping, mc):
         raw = jar.read(DESCRIPTORS[loader]).decode()
         if mapping == "plugin":
             require(f"version: '{VERSION}'" in raw and "depend: [voicechat]" in raw, "Bad plugin metadata")
-            require(("folia-supported: true" in raw) == (loader == "folia"), "Incorrect Folia flag")
+            require("folia-supported: true" in raw, "Missing Folia flag")
             required.add("org/createvc/bukkit/BukkitBridge.class")
             with ZipFile(io.BytesIO(jar.read("META-INF/svcvc/bukkit.jar"))) as runtime:
                 for name in runtime.namelist():
@@ -95,7 +103,8 @@ def verify(path, loader, mapping, mc):
                     runtime.getinfo(f"org/createvc/bukkitbridge/{cls}.class")
         elif loader == "fabric":
             mod = json.loads(raw)
-            require(mod["version"] == VERSION and mod["depends"]["minecraft"] == "=" + mc, "Incorrect Fabric target")
+            require(mod["version"] == VERSION and mod["depends"]["minecraft"] == ["=" + mc for mc in versions],
+                    "Incorrect Fabric targets")
             require({lib["file"] for lib in mod["jars"]} == libs, "Fabric dependency mismatch")
             required.update(mod["mixins"])
             for entries in mod["entrypoints"].values():
@@ -105,7 +114,8 @@ def verify(path, loader, mapping, mc):
         else:
             mod = tomllib.loads(raw)
             deps = {d["modId"]: d["versionRange"] for d in mod["dependencies"]["svcvclink"]}
-            require(mod["mods"][0]["version"] == VERSION and deps["minecraft"] == f"[{mc}]", "Incorrect FML target")
+            require(mod["mods"][0]["version"] == VERSION and deps["minecraft"] == ",".join(f"[{v}]" for v in versions),
+                    "Incorrect FML targets")
             required.add("org/createvc/voicebridge/" + ("Forge" if loader == "forge" else "NeoForge") + "Bridge.class")
             required.add("svcvclink.mixins.json")
             require({lib["path"] for lib in json.loads(jar.read("META-INF/jarjar/metadata.json"))["jars"]} == libs,
@@ -118,40 +128,43 @@ def package(loader):
     if out.exists():
         shutil.rmtree(out)
     out.mkdir(parents=True)
-    releases = []
-    for mapping, versions in TARGETS[loader].items():
-        with ZipFile(inputs(loader, mapping)) as base:
-            for mc in ([""] if mapping == "plugin" else versions):
-                key = loader + ("-" + mc if mc else "")
-                path = out / f"SVC-VC-Link-{key}-{VERSION}.jar"
-                with ZipFile(path, "w") as jar:
-                    for entry in base.infolist():
-                        if entry.is_dir():
-                            continue
-                        if mc == "1.18.2" and entry.filename.startswith(LEGACY_LIBS):
-                            continue
-                        data = base.read(entry)
-                        if entry.filename == DESCRIPTORS[loader]:
-                            data = descriptor(data, loader, mc)
-                        if entry.filename == "svcvclink.accesswidener" and mapping == "named":
-                            data = data.replace(b"v2 named", b"v2 official")
-                        if entry.filename == "svcvclink.mixins.json" and loader == "forge":
-                            data = data.replace(b"JAVA_21", b"JAVA_17")
-                        info = ZipInfo(entry.filename)
-                        info.compress_type = ZIP_STORED if entry.filename.endswith(".jar") else ZIP_DEFLATED
-                        jar.writestr(info, data)
-                    if loader == "forge":
-                        jar.writestr(ZipInfo("pack.mcmeta"), json.dumps({"pack": {
-                            "description": "SVC-VC Link", "pack_format": 10 if mc == "1.19.2" else 15}}))
-                verify(path, loader, mapping, mc)
-                digest = hashlib.file_digest(io.BytesIO(path.read_bytes()), "sha256").hexdigest()
-                path.with_suffix(".jar.sha256").write_text(f"{digest}  {path.name}\n")
-                releases.append(dict(key=key, loader=loader, minecraft=mc, file=path.name, sha256=digest))
-                print(f"Verified {path.name}", flush=True)
-    (out / "index.json").write_text(json.dumps(releases, indent=2) + "\n")
+    for key, mapping, versions in bundles(loader):
+        path = out / f"SVC-VC-Link-{key}-{VERSION}.jar"
+        with ZipFile(inputs(loader, mapping)) as base, ZipFile(path, "w") as jar:
+            for entry in base.infolist():
+                if entry.is_dir():
+                    continue
+                data = base.read(entry)
+                if entry.filename == DESCRIPTORS[loader]:
+                    data = descriptor(data, loader, mapping, versions)
+                if entry.filename == "svcvclink.accesswidener" and mapping == "named":
+                    data = data.replace(b"v2 named", b"v2 official")
+                if entry.filename == "svcvclink.mixins.json" and loader == "forge":
+                    data = data.replace(b"JAVA_21", b"JAVA_17")
+                info = ZipInfo(entry.filename)
+                info.compress_type = ZIP_STORED if entry.filename.endswith(".jar") else ZIP_DEFLATED
+                jar.writestr(info, data)
+            if loader == "forge":
+                jar.writestr(ZipInfo("pack.mcmeta"), json.dumps({"pack": {
+                    "description": "SVC-VC Link", "pack_format": 15}}))
+        verify(path, loader, mapping, versions)
+        print(f"Verified {path.name} ({len(versions)} targets)", flush=True)
+
+
+def checksums(loaders):
+    lines = []
+    for loader in loaders:
+        for key, mapping, versions in bundles(loader):
+            path = DIST / loader / f"SVC-VC-Link-{key}-{VERSION}.jar"
+            verify(path, loader, mapping, versions)
+            with path.open("rb") as file:
+                digest = hashlib.file_digest(file, "sha256").hexdigest()
+            lines.append(f"{digest}  {path.name}\n")
+    (DIST / "SHA256SUMS").write_text("".join(lines))
 
 
 if __name__ == "__main__":
+    check_matrix()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--loader", choices=TARGETS)
     parser.add_argument("--package-only", action="store_true", help="Use previously built Gradle outputs")
@@ -162,5 +175,9 @@ if __name__ == "__main__":
             subprocess.run(["gradle", "--no-daemon", "build"], cwd=ROOT / project, check=True)
             if project == "fabric":
                 subprocess.run(["gradle", "--no-daemon", "-Plegacy", "build"], cwd=ROOT / project, check=True)
+    if not args.loader and DIST.exists():
+        shutil.rmtree(DIST)
     for name in loaders:
         package(name)
+    if not args.loader:
+        checksums(loaders)

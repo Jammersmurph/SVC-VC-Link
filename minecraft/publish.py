@@ -1,45 +1,43 @@
-"""Publish verified CI assets, always from the same commit. Never replace a release."""
-import hashlib
-import json
+"""Publish a single preview with a small set of compatible loader bundles."""
 import os
 import subprocess
 
-from distribute import DIST, TARGETS, VERSION, require, verify
+from distribute import DIST, TARGETS, VERSION, bundles, check_matrix, checksums, require
 
 
 def assets():
-    for loader, groups in TARGETS.items():
-        directory = DIST / loader
-        rows = json.loads((directory / "index.json").read_text())
-        for mapping, versions in groups.items():
-            for mc in ([""] if mapping == "plugin" else versions):
-                key = f"{loader}-{mc}" if mc else loader
-                jar = directory / f"SVC-VC-Link-{key}-{VERSION}.jar"
-                verify(jar, loader, mapping, mc)
-                checksum = jar.with_suffix(".jar.sha256")
-                with jar.open("rb") as file:
-                    digest = hashlib.file_digest(file, "sha256").hexdigest()
-                require(checksum.read_text() == f"{digest}  {jar.name}\n", f"Checksum mismatch: {key}")
-                require(any(r["file"] == jar.name and r["sha256"] == digest for r in rows), f"Bad index: {key}")
-                yield key, jar, checksum
+    check_matrix()
+    jars = []
+    for loader in TARGETS:
+        for key, _, _ in bundles(loader):
+            jars.append(DIST / loader / f"SVC-VC-Link-{key}-{VERSION}.jar")
+    require(set(DIST.rglob("*.jar")) == set(jars), "Missing or unexpected JARs")
+    checksums(TARGETS)
+    return [*jars, DIST / "SHA256SUMS"]
 
 
-def publish(tag, title, files):
+def publish():
+    files = assets()
     sha = os.environ["GITHUB_SHA"]
     repo = os.environ["GITHUB_REPOSITORY"]
-    notes = (f"Server-only preview. Use one matching JAR and Simple Voice Chat. "
-             f"See [compatibility and installation](https://github.com/{repo}/blob/{sha}/docs/COMPATIBILITY.md). "
+    tag = f"dev-{sha[:12]}"
+    if os.environ.get("TAG_LOADERS") == "true":
+        commit = subprocess.check_output(["gh", "release", "view", tag, "--repo", repo,
+                                          "--json", "targetCommitish", "--jq", ".targetCommitish"], text=True)
+        require(commit.strip() == sha, "Publish this revision before tagging it")
+        refs = [f"{sha}:refs/tags/v{VERSION}-{loader}" for loader in TARGETS]
+        subprocess.run(["git", "push", "--atomic", "origin", *refs], check=True)
+        return
+    notes = (f"Install **one** JAR with Simple Voice Chat. [Check supported versions]"
+             f"(https://github.com/{repo}/blob/{sha}/docs/COMPATIBILITY.md).\n\n"
+             "- **Bukkit:** Paper, Purpur, Spigot and Folia. Install in `plugins/`.\n"
+             "- **NeoForge** or **Forge:** choose your loader's JAR and install in `mods/`.\n"
+             "- **Fabric:** choose the matching Minecraft range. Install in `mods/` with Fabric API.\n\n"
              "Includes independent Discord and Fluxer controls and configurable bot limits.")
     subprocess.run(["gh", "release", "create", tag, *files, "--target", sha, "--repo", repo,
-                    "--title", "SVC-VC Link · " + title, "--notes", notes, "--prerelease", "--latest=false"], check=True)
+                    "--title", f"SVC-VC Link {VERSION} preview · {sha[:7]}", "--notes", notes,
+                    "--prerelease", "--latest=false"], check=True)
 
 
 if __name__ == "__main__":
-    targets = list(assets())  # Validate the entire matrix before creating the first tag.
-    if os.environ.get("PUBLISH_TARGETS") == "true":
-        for key, jar, checksum in targets:
-            publish(f"v{VERSION}-{key}", f"{VERSION} · {key}", [jar, checksum])
-    else:
-        sha = os.environ["GITHUB_SHA"]
-        publish(f"dev-{sha[:12]}", f"Dev build {sha[:7]}",
-                [path for _, jar, checksum in targets for path in (jar, checksum)])
+    publish()
