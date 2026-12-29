@@ -52,6 +52,27 @@ def inputs(loader, mapping):
     return ROOT / f"build/libs/svc-vc-link-{VERSION}.jar"
 
 
+def platforms():
+    for loader, label in (("neoforge", "NeoForge"), ("fabric", "Fabric"), ("forge", "Forge")):
+        yield loader, label, [v for group in TARGETS[loader].values() for v in group]
+    for server, versions in TARGETS["bukkit"]["plugin"].items():
+        yield "bukkit", server.title(), versions
+
+
+def compatibility_text():
+    lines = []
+    previous = None
+    for loader, label, versions in platforms():
+        if previous == "neoforge":
+            lines.append("\nSeparate mod downloads:")
+        if loader == "bukkit" and previous != loader:
+            lines.append("\nSeparate Bukkit plugin download:")
+        lines.append(f"{label}: {', '.join(versions)}")
+        previous = loader
+    lines.append("\nMinecraft 26.4 and 26.4.1 are experimental.")
+    return "\n".join(lines)
+
+
 def descriptor(raw, loader, mapping, versions):
     if loader == "fabric":
         mod = json.loads(raw)
@@ -68,6 +89,9 @@ def descriptor(raw, loader, mapping, versions):
         return raw
     allowed = ",".join(f"[{mc}]" for mc in versions)
     text = re.sub(r'(?s)(modId="minecraft".*?versionRange=")[^"]+', rf'\g<1>{allowed}', raw.decode(), count=1)
+    if loader == "neoforge":
+        description = tomllib.loads(text)["mods"][0]["description"]
+        text = text.replace(description, description + "\n\n" + compatibility_text(), 1)
     return text.encode()
 
 
@@ -169,6 +193,8 @@ def verify(path, loader, mapping, versions):
                             "Wrong mappings")
         else:
             mod = tomllib.loads(raw)
+            if loader == "neoforge":
+                require(compatibility_text() in mod["mods"][0]["description"], "Missing server versions")
             deps = {d["modId"]: d["versionRange"] for d in mod["dependencies"]["svcvclink"]}
             require(mod["mods"][0]["version"] == VERSION and deps["minecraft"] == ",".join(f"[{v}]" for v in versions),
                     "Incorrect FML targets")
