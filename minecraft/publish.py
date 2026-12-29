@@ -32,7 +32,7 @@ def publish():
              f"(https://github.com/{repo}/blob/{sha}/docs/COMPATIBILITY.md).\n\n"
              "- **Bukkit:** Paper, Purpur, Spigot and Folia. Install in `plugins/`.\n"
              "- **NeoForge** or **Forge:** choose your loader's JAR and install in `mods/`.\n"
-             "- **Fabric:** choose the matching Minecraft range. Install in `mods/` with Fabric API.\n\n"
+             "- **Fabric:** one JAR for all listed versions. Install in `mods/` with matching Fabric API.\n\n"
              "Includes independent Discord and Fluxer controls and configurable bot limits.")
     subprocess.run(["gh", "release", "create", tag, *files, "--target", sha, "--repo", repo,
                     "--title", f"SVC-VC Link {VERSION} preview · {sha[:7]}", "--notes", notes,

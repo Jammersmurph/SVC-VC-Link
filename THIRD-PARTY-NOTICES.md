@@ -6,7 +6,7 @@ notices inside individual libraries under `META-INF/jarjar/`.
 The Fabric builds add Fabric loader metadata
 (`fabric.mod.json`) to nested libraries without changing their classes.
 
-The Fabric 1.16.5 / 1.18.2 build also bundles JNA 5.14.0 (Apache 2.0) and SLF4J API
+The Fabric JAR's 1.16.5 / 1.18.2 runtime also bundles JNA 5.14.0 (Apache 2.0) and SLF4J API
 2.0.17 (MIT). See `META-INF/LICENSE` and `META-INF/LICENSE.txt` in
 their respective nested JARs.
 

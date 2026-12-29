@@ -20,17 +20,16 @@ MAX_JARS = 10
 
 
 def bundles(loader):
-    """One binary per compatible API/mapping, regardless of the number of game versions."""
+    """Expose one download per loader. Fabric resolves its mapping-specific code internally."""
     seen = set()
     for mapping, versions in TARGETS[loader].items():
         require(versions and len(set(versions)) == len(versions) and seen.isdisjoint(versions),
                 f"Empty or overlapping {loader} version groups")
         seen.update(versions)
-        key = loader
-        if loader == "fabric":
-            separator = "and" if mapping == "legacy" else "to"
-            key += f"-{versions[0]}-{separator}-{versions[-1]}"
-        yield key, mapping, versions
+        if loader != "fabric":
+            yield loader, mapping, versions
+    if loader == "fabric":
+        yield loader, "combined", [v for group in TARGETS[loader].values() for v in group]
 
 
 def check_matrix():
@@ -72,6 +71,48 @@ def descriptor(raw, loader, mapping, versions):
     return text.encode()
 
 
+def fabric_runtime(mapping, versions, shared):
+    """Nested candidates share a mod ID, so Fabric can only load one set of bridge classes."""
+    runtime = io.BytesIO()
+    with ZipFile(inputs("fabric", mapping)) as source, ZipFile(runtime, "w") as jar:
+        mod = json.loads(descriptor(source.read("fabric.mod.json"), "fabric", mapping, versions))
+        mod.update(id="svcvc_fabric_runtime", version=f"{VERSION}-{mapping}",
+                   name=f"SVC-VC Link runtime ({mapping})")
+        mod["jars"] = [lib for lib in mod["jars"] if lib["file"] not in shared]
+        mod.pop("icon", None)
+        jar.writestr(ZipInfo("fabric.mod.json"), json.dumps(mod, indent=2))
+        files = {mod["accessWidener"], *mod["mixins"], *(lib["file"] for lib in mod["jars"])}
+        for name in source.namelist():
+            if not (name.endswith(".class") or name in files):
+                continue
+            data = source.read(name)
+            if name == mod["accessWidener"] and mapping == "named":
+                data = data.replace(b"v2 named", b"v2 official")
+            jar.writestr(ZipInfo(name), data, compress_type=ZIP_STORED if name.endswith(".jar") else ZIP_DEFLATED)
+    return runtime.getvalue()
+
+
+def package_fabric(path, versions):
+    with ZipFile(inputs("fabric", "intermediary")) as base, ZipFile(path, "w") as jar:
+        mod = json.loads(base.read("fabric.mod.json"))
+        shared = {lib["file"] for lib in mod["jars"]}
+        # Leave namespace-dependent files (including the access widener) in the chosen runtime.
+        skip = {"fabric.mod.json", mod.pop("accessWidener"), *mod.pop("mixins")}
+        del mod["entrypoints"]
+        for name in base.namelist():
+            if name in skip or name.endswith(("/", ".class")):
+                continue
+            jar.writestr(ZipInfo(name), base.read(name), compress_type=ZIP_STORED if name in shared else ZIP_DEFLATED)
+        mod["depends"] = {"minecraft": ["=" + mc for mc in versions], "java": ">=21",
+                          "fabricloader": ">=0.16.14", "voicechat": "*",
+                          "svcvc_fabric_runtime": ["=" + VERSION + "-" + m for m in TARGETS["fabric"]]}
+        for mapping, group in TARGETS["fabric"].items():
+            name = f"META-INF/svcvc/{mapping}.jar"
+            jar.writestr(ZipInfo(name), fabric_runtime(mapping, group, shared))
+            mod["jars"].append({"file": name})
+        jar.writestr(ZipInfo("fabric.mod.json"), json.dumps(mod, indent=2))
+
+
 def require(ok, message):
     if not ok:
         raise ValueError(message)
@@ -105,12 +146,27 @@ def verify(path, loader, mapping, versions):
             mod = json.loads(raw)
             require(mod["version"] == VERSION and mod["depends"]["minecraft"] == ["=" + mc for mc in versions],
                     "Incorrect Fabric targets")
-            require({lib["file"] for lib in mod["jars"]} == libs, "Fabric dependency mismatch")
-            required.update(mod["mixins"])
-            for entries in mod["entrypoints"].values():
-                required.update(entry.replace(".", "/") + ".class" for entry in entries)
-            namespace = b"official" if mapping == "named" else b"intermediary"
-            require(jar.read(mod["accessWidener"]).splitlines()[0].split()[-1] == namespace, "Wrong mappings")
+            modules = {f"META-INF/svcvc/{m}.jar" for m in TARGETS["fabric"]}
+            require({lib["file"] for lib in mod["jars"]} == libs | modules, "Fabric dependency mismatch")
+            require(not any(n.endswith(".class") for n in names), "Unexpected outer Fabric code")
+            for mapping, group in TARGETS["fabric"].items():
+                with ZipFile(io.BytesIO(jar.read(f"META-INF/svcvc/{mapping}.jar"))) as runtime:
+                    meta = json.loads(runtime.read("fabric.mod.json"))
+                    require(meta["id"] == "svcvc_fabric_runtime" and meta["version"] == f"{VERSION}-{mapping}"
+                            and "=" + meta["version"] in mod["depends"]["svcvc_fabric_runtime"]
+                            and meta["depends"]["minecraft"] == ["=" + v for v in group],
+                            f"Wrong Fabric runtime: {mapping}")
+                    require(libs.isdisjoint(runtime.namelist()), "Duplicate Fabric library")
+                    for lib in meta["jars"]:
+                        runtime.getinfo(lib["file"])
+                    for mixin in meta["mixins"]:
+                        runtime.getinfo(mixin)
+                    for kind in ("server", "voicechat"):
+                        for entry in meta["entrypoints"][kind]:
+                            runtime.getinfo(entry.replace(".", "/") + ".class")
+                    namespace = b"official" if mapping == "named" else b"intermediary"
+                    require(runtime.read(meta["accessWidener"]).splitlines()[0].split()[-1] == namespace,
+                            "Wrong mappings")
         else:
             mod = tomllib.loads(raw)
             deps = {d["modId"]: d["versionRange"] for d in mod["dependencies"]["svcvclink"]}
@@ -123,6 +179,26 @@ def verify(path, loader, mapping, versions):
         require(not required - names, f"Missing entries in {path}: {required - names}")
 
 
+def write_bundle(path, loader, mapping, versions):
+    if loader == "fabric":
+        return package_fabric(path, versions)
+    with ZipFile(inputs(loader, mapping)) as base, ZipFile(path, "w") as jar:
+        for entry in base.infolist():
+            if entry.is_dir():
+                continue
+            data = base.read(entry)
+            if entry.filename == DESCRIPTORS[loader]:
+                data = descriptor(data, loader, mapping, versions)
+            if entry.filename == "svcvclink.mixins.json" and loader == "forge":
+                data = data.replace(b"JAVA_21", b"JAVA_17")
+            info = ZipInfo(entry.filename)
+            info.compress_type = ZIP_STORED if entry.filename.endswith(".jar") else ZIP_DEFLATED
+            jar.writestr(info, data)
+        if loader == "forge":
+            jar.writestr(ZipInfo("pack.mcmeta"), json.dumps({"pack": {
+                "description": "SVC-VC Link", "pack_format": 15}}))
+
+
 def package(loader):
     out = DIST / loader
     if out.exists():
@@ -130,23 +206,7 @@ def package(loader):
     out.mkdir(parents=True)
     for key, mapping, versions in bundles(loader):
         path = out / f"SVC-VC-Link-{key}-{VERSION}.jar"
-        with ZipFile(inputs(loader, mapping)) as base, ZipFile(path, "w") as jar:
-            for entry in base.infolist():
-                if entry.is_dir():
-                    continue
-                data = base.read(entry)
-                if entry.filename == DESCRIPTORS[loader]:
-                    data = descriptor(data, loader, mapping, versions)
-                if entry.filename == "svcvclink.accesswidener" and mapping == "named":
-                    data = data.replace(b"v2 named", b"v2 official")
-                if entry.filename == "svcvclink.mixins.json" and loader == "forge":
-                    data = data.replace(b"JAVA_21", b"JAVA_17")
-                info = ZipInfo(entry.filename)
-                info.compress_type = ZIP_STORED if entry.filename.endswith(".jar") else ZIP_DEFLATED
-                jar.writestr(info, data)
-            if loader == "forge":
-                jar.writestr(ZipInfo("pack.mcmeta"), json.dumps({"pack": {
-                    "description": "SVC-VC Link", "pack_format": 15}}))
+        write_bundle(path, loader, mapping, versions)
         verify(path, loader, mapping, versions)
         print(f"Verified {path.name} ({len(versions)} targets)", flush=True)
 

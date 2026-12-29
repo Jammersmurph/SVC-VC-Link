@@ -11,17 +11,22 @@ The full build writes one `build/distributions/SHA256SUMS` file. See [testing](T
 NeoForge uses Mojang names. Loom compiles Fabric against 1.18.2 for the
 legacy command API and 1.21.1 for newer versions. It remaps pre-26.x builds to
 intermediary names. Minecraft 26.x uses the official namespace. Forge uses
-ModDevGradle's legacy plugin and SRG mappings. Every group in the matrix
-produces one JAR listing all supported versions. Add compatible versions to
-the existing group. CI rejects overlapping groups and more than ten JARs.
-Verify each new
-target on a dedicated server before adding it to the release matrix.
+ModDevGradle's legacy plugin and SRG mappings. Each loader produces a single
+download. Fabric's three internal builds share one set of libraries and native
+resources. Their nested modules use the same mod ID with mutually exclusive
+Minecraft dependencies. Fabric Loader resolves one module before reading
+entry points, mixins and access wideners. Only the legacy module bundles
+the extra JNA and SLF4J dependencies.
+
+Add compatible versions to the existing group. CI rejects overlapping groups
+and more than ten JARs. Verify each new target on a dedicated server before
+adding it to the release matrix.
 
 CI builds the shared libraries and transport once, then packages each loader
 in a separate job. `distribute.py` checks loader descriptors, nested libraries,
 entry points, licenses and the plugin runtime. The audio probe exercises the
 packaged dependencies offline. Pushes to `dev` publish a combined pre-release
-containing six JARs and one checksum list. To mark a published revision,
+containing four JARs and one checksum list. To mark a published revision,
 dispatch CI on `dev` with `tag_loaders` to add `v<version>-<loader>` Git tags
 to that same commit without creating extra releases.
 

@@ -1,11 +1,11 @@
 # Server compatibility — 0.3.0 preview
 
-Choose **one** of six JARs from the [preview release](https://github.com/Jammersmurph/SVC-VC-Link/releases). The stable **0.2.1** download is for Minecraft **1.21.1** on Fabric and NeoForge only.
+Choose **one** of four JARs from the [preview release](https://github.com/Jammersmurph/SVC-VC-Link/releases). The stable **0.2.1** download is for Minecraft **1.21.1** on Fabric and NeoForge only.
 
 - **Paper, Purpur, Spigot or Folia:** use `bukkit`. The plugin automatically switches schedulers on Folia.
 - **NeoForge:** use `neoforge` for all listed versions.
 - **Forge:** use `forge` for both listed versions.
-- **Fabric:** choose the build for **1.16.5 and 1.18.2**, **1.19.2–1.21.11**, or **26.x**. Only the versions listed below are enabled.
+- **Fabric:** use `fabric` for all listed versions. Fabric Loader selects the matching implementation automatically. Remove any earlier bridge JAR before upgrading.
 
 Install SVC-VC Link **once, on the server**. Install [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-chat/versions) (SVC) for the same Minecraft version and platform alongside it. Players use their regular SVC client.
 
