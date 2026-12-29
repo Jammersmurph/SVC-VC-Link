@@ -1,7 +1,6 @@
 package org.createvc.voicebridge;
 
 import com.sun.jna.ptr.PointerByReference;
-import de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel;
 import de.maxhenkel.voicechat.api.opus.OpusEncoder;
 import tomp2p.opuswrapper.Opus;
 
@@ -16,16 +15,15 @@ final class FluxerPlayback implements AutoCloseable {
     private final short[] frame = new short[960];
     private final PointerByReference decoder;
     private final OpusEncoder encoder;
-    final StaticAudioChannel channel;
+    final SvcOutput channel;
     private int filled;
     private long lastSound;
     private long lastPacket;
     private boolean talking, closed;
 
-    FluxerPlayback(StaticAudioChannel channel, OpusEncoder encoder) {
+    FluxerPlayback(SvcOutput channel, OpusEncoder encoder) {
         this.channel = channel;
         this.encoder = encoder;
-        channel.setBypassGroupIsolation(true);
         var error = IntBuffer.allocate(1);
         decoder = Opus.INSTANCE.opus_decoder_create(48000, 1, error);
         if (decoder == null || error.get(0) != 0) {

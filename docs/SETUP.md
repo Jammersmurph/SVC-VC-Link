@@ -1,6 +1,6 @@
 # SVC-VC Link — Discord setup
 
-For 0.2.2. On 0.2.1, omit `discord` from the commands below. See [Fluxer setup](FLUXER.md), [unified configuration](CONFIG.md), or [historical 0.1.0 instructions](https://github.com/Jammersmurph/SVC-VC-Link/blob/67b1639/docs/SETUP.md).
+For 0.3.0. On 0.2.1, omit `discord` from the commands below. See [Fluxer setup](FLUXER.md), [unified configuration](CONFIG.md), or [historical 0.1.0 instructions](https://github.com/Jammersmurph/SVC-VC-Link/blob/67b1639/docs/SETUP.md).
 
 Connect your Minecraft Simple Voice Chat groups to Discord voice channels.
 Speak in either game or Discord, see Discord participants in the normal SVC
@@ -12,7 +12,7 @@ linking, companion client mod, separate service, or bot code to write.
 ## Before you start
 
 - A [supported server and Minecraft version](COMPATIBILITY.md), with Java 21 or the newer Java version required by your server.
-- Use the same universal JAR on all supported servers. Install Simple Voice Chat for the chosen platform. Remove older bridge JARs before starting; keep the configuration files for migration.
+- Choose the bridge and Simple Voice Chat builds for your server. Remove older bridge JARs before starting; keep the configuration files for migration.
 - Simple Voice Chat installed and working, including its UDP port configuration.
   The Discord bridge was tested with **SVC 2.6.27** and NeoForge **21.1.250** on Linux x86-64.
 - Permission to manage your Discord server and invite bots.

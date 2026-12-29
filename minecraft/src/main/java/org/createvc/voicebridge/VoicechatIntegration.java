@@ -184,7 +184,10 @@ public final class VoicechatIntegration implements VoicechatPlugin {
     }
 
     private static GroupInfo describe(Group group) {
-        return new GroupInfo(group.getId(), group.getName(), group.hasPassword(), group.isHidden(),
+        boolean hidden;
+        try { hidden = group.isHidden(); }
+        catch (NoSuchMethodError beforeHiddenGroups) { hidden = false; }
+        return new GroupInfo(group.getId(), group.getName(), group.hasPassword(), hidden,
                 group.isPersistent(), String.valueOf(group.getType()));
     }
 

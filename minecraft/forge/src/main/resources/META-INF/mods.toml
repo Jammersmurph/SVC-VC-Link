@@ -1,0 +1,23 @@
+modLoader="javafml"
+loaderVersion="[43,)"
+license="PolyForm Shield License 1.0.0"
+[[mods]]
+modId="svcvclink"
+version="${version}"
+displayName="SVC-VC Link"
+displayURL="https://jammersmurph.github.io/svc-vc/"
+logoFile="svcvc.png"
+displayTest="IGNORE_ALL_VERSION"
+description="Server-side Simple Voice Chat bridge for Discord and Fluxer."
+[[dependencies.svcvclink]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1]"
+ordering="NONE"
+side="BOTH"
+[[dependencies.svcvclink]]
+modId="voicechat_api"
+mandatory=true
+versionRange="[2.6.0,)"
+ordering="AFTER"
+side="BOTH"

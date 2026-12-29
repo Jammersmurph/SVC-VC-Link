@@ -4,7 +4,6 @@ plugins {
     id 'net.neoforged.moddev' version '2.0.+'
 }
 group = 'org.createvc'
-version = '0.2.2'
 base { archivesName = 'svc-vc-link' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 neoForge { version = '21.1.256' }
@@ -21,6 +20,8 @@ def fluxVoice = tasks.register('fluxVoice', Exec) {
     onlyIf { System.getProperty('os.name') == 'Linux' && System.getProperty('os.arch') == 'amd64' }
 }
 processResources {
+    inputs.property 'version', project.version
+    filesMatching(['META-INF/neoforge.mods.toml', 'svcvc-version.txt']) { expand version: project.version }
     dependsOn fluxVoice
     from(layout.buildDirectory.dir('flux')) { include '**/*.so' }
 }
@@ -235,8 +236,7 @@ tasks.register('verifyPackagedRuntime', JavaExec) {
         def platform = configurations.runtimeClasspath.resolvedConfiguration.resolvedArtifacts.findAll {
             it.moduleVersion.id.group in platformGroups
         }.collect { it.file.absolutePath }
-        def target = project.hasProperty('universal') ? file("fabric/build/universal/SVC-VC-Link-${version}.jar") :
-                tasks.named('jar').get().archiveFile.get().asFile
+        def target = tasks.named('jar').get().archiveFile.get().asFile
         args = [target.absolutePath] + platform
     }
 }

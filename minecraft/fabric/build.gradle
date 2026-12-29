@@ -1,7 +1,11 @@
 plugins {
     id 'fabric-loom' version '1.8.13'
 }
-version = '0.2.2'
+def shared = new Properties()
+file('../gradle.properties').withInputStream { shared.load(it) }
+version = shared.getProperty('version')
+def legacy = project.hasProperty('legacy')
+if (legacy) layout.buildDirectory = file('build/legacy')
 java.toolchain.languageVersion = JavaLanguageVersion.of(21)
 loom {
     accessWidenerPath = file('src/main/resources/svcvclink.accesswidener')
@@ -23,12 +27,20 @@ def unpack = tasks.register('unpackBridgeLibraries', Sync) {
     }
     into layout.buildDirectory.dir('bridge-libs')
 }
-def libraries = fileTree('build/bridge-libs') { include '*.jar' }.builtBy(unpack)
+def libraries = fileTree(layout.buildDirectory.dir('bridge-libs')) { include '*.jar' }.builtBy(unpack)
+configurations { legacyRuntime { transitive = false } }
+if (legacy) {
+    dependencies {
+        legacyRuntime 'net.java.dev.jna:jna:5.14.0'
+        legacyRuntime 'org.slf4j:slf4j-api:2.0.17'
+    }
+    libraries = libraries + configurations.legacyRuntime
+}
 dependencies {
-    minecraft 'com.mojang:minecraft:1.21.1'
+    minecraft "com.mojang:minecraft:${legacy ? '1.18.2' : '1.21.1'}"
     mappings loom.officialMojangMappings()
     modImplementation 'net.fabricmc:fabric-loader:0.16.14'
-    modImplementation 'net.fabricmc.fabric-api:fabric-api:0.116.5+1.21.1'
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${legacy ? '0.77.0+1.18.2' : '0.116.5+1.21.1'}"
     compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.0'
     implementation libraries
 }
@@ -36,11 +48,24 @@ dependencies {
 // Compile the same sources under a private Fabric package before Loom remaps them.
 def fabricSources = tasks.register('fabricSources', Sync) {
     from '../src/main/java', 'src/main/java'
+    if (legacy) from 'src/legacy/java'
     into layout.buildDirectory.dir('generated/fabricSources')
     exclude '**/NeoForgeBridge.java'
     filteringCharset = 'UTF-8'
     filter { String line ->
         if (line == '@ForgeVoicechatPlugin' || line == 'import de.maxhenkel.voicechat.api.ForgeVoicechatPlugin;') return null
+        if (legacy) {
+            line = line.replace('api.command.v2.', 'api.command.v1.')
+                    .replace('JsonParser.parseString(', 'new JsonParser().parse(')
+                    .replace('dispatcher, context, environment', 'dispatcher, environment')
+                    .replace('Component.literal(', 'new net.minecraft.network.chat.TextComponent(')
+                    .replace('Component.empty()', 'new net.minecraft.network.chat.TextComponent("")')
+                    .replace('context.getSource().sendSystemMessage(', 'LegacyMessages.reply(context.getSource(), ')
+                    .replace('source.sendSystemMessage(', 'LegacyMessages.reply(source, ')
+                    .replace('player.sendSystemMessage(', 'player.displayClientMessage(')
+            if (line.contains('player.displayClientMessage(') && !line.contains(', true);'))
+                line = line.replace(');', ', false);')
+        }
         line.replace('org.createvc.voicebridge', 'org.createvc.fabricbridge')
     }
 }
@@ -72,7 +97,7 @@ processResources {
     from(nest) { into 'META-INF/jarjar' }
     from(zipTree(baseJar)) {
         include 'META-INF/LICENCE.md', 'META-INF/NOTICE', 'META-INF/THIRD-PARTY-NOTICES.md', 'META-INF/licenses/**',
-                '**/*.so', 'svcvc.png'
+                '**/*.so', 'svcvc.png', 'svcvc-version.txt'
     }
     from(zipTree(baseJar)) {
         include 'svcvclink.mixins.json'
@@ -86,58 +111,3 @@ processResources {
     }
 }
 remapJar.dependsOn unpack
-
-def universal = tasks.register('universalJar', Jar) {
-    dependsOn remapJar
-    manifest.attributes('paperweight-mappings-namespace': 'mojang')
-    archiveFileName = "SVC-VC-Link-${version}.jar"
-    destinationDirectory = layout.buildDirectory.dir('universal')
-    duplicatesStrategy = DuplicatesStrategy.FAIL
-    from(zipTree(baseJar)) { exclude 'META-INF/MANIFEST.MF', 'META-INF/jarjar/*.jar' }
-    from(zipTree(remapJar.archiveFile)) {
-        include 'org/createvc/fabricbridge/**', 'fabric.mod.json', 'svcvclink.accesswidener',
-                'svcvclink.fabric.mixins.json', 'META-INF/jarjar/*.jar'
-    }
-}
-tasks.named('assemble') { dependsOn universal }
-tasks.register('verifyUniversal') {
-    dependsOn universal
-    doLast {
-        new java.util.zip.ZipFile(universal.get().archiveFile.get().asFile).withCloseable { zip ->
-            def json = { path -> new groovy.json.JsonSlurper().parse(zip.getInputStream(zip.getEntry(path))) }
-            def fabric = json('fabric.mod.json')
-            def neoJars = json('META-INF/jarjar/metadata.json').jars*.path as Set
-            def fabricJars = fabric.jars*.file as Set
-            if (!neoJars || neoJars != fabricJars)
-                throw new GradleException('Loader dependency lists differ')
-            def required = ['plugin.yml', 'org/createvc/bukkit/BukkitBridge.class', 'META-INF/svcvc/bukkit.jar',
-                            'META-INF/neoforge.mods.toml', 'svcvclink.mixins.json',
-                            'org/createvc/voicebridge/NeoForgeBridge.class', fabric.accessWidener]
-            required.addAll(fabric.mixins)
-            required.addAll(neoJars)
-            fabric.entrypoints.values().flatten().each { required.add(it.replace('.', '/') + '.class') }
-            required.each { if (!zip.getEntry(it)) throw new GradleException("Missing universal entry: $it") }
-            def descriptor = zip.getInputStream(zip.getEntry('plugin.yml')).getText('UTF-8')
-            if (!descriptor.contains("version: '${project.version}'") || !descriptor.contains('depend: [voicechat]'))
-                throw new GradleException("Incorrect Bukkit plugin descriptor")
-            def runtime = [] as Set
-            new java.util.zip.ZipInputStream(zip.getInputStream(zip.getEntry('META-INF/svcvc/bukkit.jar'))).withCloseable { nested ->
-                for (def item = nested.nextEntry; item != null; item = nested.nextEntry) {
-                    runtime.add(item.name)
-                    // Fully-qualified references can bypass the Bukkit import rewrite.
-                    if (item.name.endsWith('.class')) {
-                        def constants = new String(nested.readAllBytes(), 'ISO-8859-1')
-                        if (['net/minecraft/', 'net/neoforged/', 'net/fabricmc/'].any { constants.contains(it) })
-                            throw new GradleException("Mod-only reference in Bukkit class: ${item.name}")
-                    }
-                }
-            }
-            ['PluginRuntime', 'VoicechatIntegration', 'SvcVcLink', 'ServerPlatform', 'SvcGroupPersistence',
-             'SvcVirtualMembers', 'FluxerBridge', 'DiscordBotManager'].each {
-                if (!runtime.contains("org/createvc/bukkitbridge/${it}.class".toString()))
-                    throw new GradleException("Missing Bukkit implementation: $it")
-            }
-        }
-    }
-}
-tasks.named('check') { dependsOn 'verifyUniversal' }

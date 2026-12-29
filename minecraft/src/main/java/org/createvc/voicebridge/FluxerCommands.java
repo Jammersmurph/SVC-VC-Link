@@ -28,9 +28,11 @@ final class FluxerCommands {
             say(c.getSource(),"Fluxer: /svcvc fluxer bot list | invite <slot> | remove <slot>. Add tokens only in the server console.");
             return 1;
         });
-        cmd.then(Commands.literal("add").requires(BotCommands::isConsole)
-                .then(Commands.argument("token",StringArgumentType.greedyString())
-                        .executes(c -> lookup(c.getSource(),0,StringArgumentType.getString(c,"token")))));
+        cmd.then(Commands.literal("add").requires(ServerPlatform.CONSOLE)
+                .then(Commands.argument("token",CommandArguments.TEXT)
+                        .executes(c -> BotCommands.isConsole(c.getSource())
+                                ? lookup(c.getSource(),0,StringArgumentType.getString(c,"token"))
+                                : error(c.getSource(),"Use the server console only."))));
         cmd.then(Commands.literal("list").executes(c -> {
             var source = c.getSource();
             try {
@@ -47,9 +49,9 @@ final class FluxerCommands {
                 return 1;
             } catch (IOException | RuntimeException e) { return failure(source); }
         }));
-        cmd.then(Commands.literal("invite").then(Commands.argument("slot",IntegerArgumentType.integer(1))
+        cmd.then(Commands.literal("invite").then(Commands.argument("slot",CommandArguments.POSITIVE)
                 .executes(c -> lookup(c.getSource(),IntegerArgumentType.getInteger(c,"slot"),null))));
-        cmd.then(Commands.literal("remove").then(Commands.argument("slot",IntegerArgumentType.integer(1))
+        cmd.then(Commands.literal("remove").then(Commands.argument("slot",CommandArguments.POSITIVE)
                 .executes(c -> {
                     try {
                         var cfg = FluxerConfig.remove(path,IntegerArgumentType.getInteger(c,"slot"));
@@ -125,8 +127,10 @@ final class FluxerCommands {
         for (String field : List.of("instance","guild","category","enabled","maxBots")) {
             var setting = Commands.literal(field);
             // An operator must never be able to redirect existing credentials to another server.
-            if (field.equals("instance")) setting.requires(BotCommands::isConsole);
-            cmd.then(setting.then(Commands.argument("value",StringArgumentType.greedyString()).executes(c -> {
+            if (field.equals("instance")) setting.requires(ServerPlatform.CONSOLE);
+            cmd.then(setting.then(Commands.argument("value",CommandArguments.TEXT).executes(c -> {
+                if (field.equals("instance") && !BotCommands.isConsole(c.getSource()))
+                    return error(c.getSource(),"Use the server console only.");
                 String value = StringArgumentType.getString(c,"value");
                 try {
                     var cfg = FluxerConfig.edit(path,data -> change(data,field,value));

@@ -15,6 +15,13 @@ import java.util.concurrent.*;
 final class BotProfiles implements AutoCloseable {
     static final String NOTICE = "The bridge manages this bot's community avatar and bio on startup, including the project website.";
     static final String WEBSITE = "https://jammersmurph.github.io/svc-vc/";
+    static final String VERSION = version();
+
+    private static String version() {
+        try (var input = BotProfiles.class.getResourceAsStream("/svcvc-version.txt")) {
+            return input == null ? "dev" : new String(input.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8).strip();
+        } catch (IOException unavailable) { return "dev"; }
+    }
     static final String BIO = "SVC-VC Link • Minecraft voice chat for Discord and Fluxer\n" + WEBSITE;
     private final ExecutorService worker = Executors.newSingleThreadExecutor(Thread.ofVirtual().factory());
     private final Set<String> checked = ConcurrentHashMap.newKeySet();
@@ -92,7 +99,7 @@ final class BotProfiles implements AutoCloseable {
     private JsonObject request(String url, String token, JsonObject body) throws IOException, InterruptedException {
         var builder = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(15))
                 .header("Authorization","Bot " + token).header("User-Agent",url.startsWith("https://discord.com/")
-                        ? "DiscordBot (" + WEBSITE + ", 0.2.2)" : "SVC-VC Link/0.2.2");
+                        ? "DiscordBot (" + WEBSITE + ", " + VERSION + ")" : "SVC-VC Link/" + VERSION);
         if (body != null) builder.header("Content-Type","application/json")
                 .method("PATCH",HttpRequest.BodyPublishers.ofString(body.toString()));
         var result = client.send(builder.build(),HttpResponse.BodyHandlers.ofString());

@@ -12,8 +12,11 @@ final class ServerPlatform {
     static final Class<?> RECIPIENT = ServerPlayer.class;
     static ServerPlayer recipient(ServerPlayer player) { return player; }
 
-    private static final Predicate<CommandSourceStack> ADMIN = permission(3);
+    static final Predicate<CommandSourceStack> ADMIN = permission(3);
     private static final Predicate<CommandSourceStack> OWNER = permission(4);
+    // 26.4 only serializes vanilla permission checks. Always recheck the sender at execution.
+    static final Predicate<CommandSourceStack> CONSOLE = OWNER.getClass().getName()
+            .equals("net.minecraft.server.permissions.PermissionProviderCheck") ? OWNER : ServerPlatform::isConsole;
 
     // 1.21.11 replaced numeric levels with the vanilla admin and owner predicates.
     @SuppressWarnings("unchecked")
@@ -22,7 +25,10 @@ final class ServerPlatform {
         String field = intermediary ? (level == 3 ? "field_31840" : "field_31841")
                 : (level == 3 ? "LEVEL_ADMINS" : "LEVEL_OWNERS");
         try {
-            var check = Commands.class.getField(field);
+            Class<?> levels;
+            try { levels = Class.forName("net.minecraft.commands.CommandPermissionLevels"); }
+            catch (ClassNotFoundException older) { levels = Commands.class; }
+            var check = levels.getField(field);
             if (check.getType() != int.class) {
                 var factory = Commands.class.getMethod(intermediary ? "method_71774" : "hasPermission", check.getType());
                 return (Predicate<CommandSourceStack>) factory.invoke(null, check.get(null));
@@ -34,8 +40,6 @@ final class ServerPlatform {
         }
         return source -> source.hasPermission(level);
     }
-
-    static boolean isAdmin(CommandSourceStack source) { return ADMIN.test(source); }
 
     static boolean isConsole(CommandSourceStack source) {
         return source.source == source.getServer() && source.getEntity() == null && OWNER.test(source);

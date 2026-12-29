@@ -102,7 +102,7 @@ final class FluxerBridge implements AutoCloseable {
     private JsonObject sendRequest(int slot, String method, String resource, JsonObject body) throws IOException, InterruptedException {
         boolean discovery = endpoints == null;
         var builder = HttpRequest.newBuilder(URI.create((discovery ? config.instance : endpoints.api()) + resource))
-                .timeout(Duration.ofSeconds(15)).header("User-Agent", "SVC-VC Link/0.2.2 (Fluxer bot)");
+                .timeout(Duration.ofSeconds(15)).header("User-Agent", "SVC-VC Link/" + BotProfiles.VERSION + " (Fluxer bot)");
         if (!discovery) builder.header("Authorization", "Bot " + config.botTokens.get(slot));
         if (body != null) builder.header("Content-Type", "application/json");
         var response = http.send(builder.method(method, body == null ? HttpRequest.BodyPublishers.noBody()
@@ -358,7 +358,7 @@ final class FluxerBridge implements AutoCloseable {
                 var playback = streams.get(id);
                 if (playback == null || playback.channel.isClosed()) {
                     if (playback != null) streams.remove(id).close();
-                    var output = api.createStaticAudioChannel(id);
+                    var output = SvcOutput.create(api, id);
                     if (output == null) { noTarget++; continue; }
                     playback = new FluxerPlayback(output, api.createEncoder());
                     streams.put(id, playback);

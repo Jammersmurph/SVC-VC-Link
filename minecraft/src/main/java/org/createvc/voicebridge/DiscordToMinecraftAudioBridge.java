@@ -1,7 +1,6 @@
 package org.createvc.voicebridge;
 
 import de.maxhenkel.voicechat.api.VoicechatServerApi;
-import de.maxhenkel.voicechat.api.audiochannel.StaticAudioChannel;
 import de.maxhenkel.voicechat.api.opus.OpusEncoder;
 
 import java.util.ArrayList;
@@ -21,10 +20,10 @@ public final class DiscordToMinecraftAudioBridge implements AutoCloseable {
     private final java.util.concurrent.atomic.AtomicLong dropped = new java.util.concurrent.atomic.AtomicLong();
     private record Speaker(UUID groupId, String userId) {}
     private static final class GroupAudio {
-        private final StaticAudioChannel channel;
+        private final SvcOutput channel;
         private final OpusEncoder encoder;
         private boolean talking;
-        private GroupAudio(StaticAudioChannel channel, OpusEncoder encoder) {
+        private GroupAudio(SvcOutput channel, OpusEncoder encoder) {
             this.channel = channel;
             this.encoder = encoder;
         }
@@ -98,9 +97,8 @@ public final class DiscordToMinecraftAudioBridge implements AutoCloseable {
             if (membersByGroup.values().stream().anyMatch(players -> players.contains(id))) {
                 dropped.incrementAndGet(); return;
             }
-            StaticAudioChannel channel = api.createStaticAudioChannel(id);
+            var channel = SvcOutput.create(api, id);
             if (channel != null) {
-                channel.setBypassGroupIsolation(true);
                 audio = new GroupAudio(channel, api.createEncoder());
                 updateTargets(audio, groupId);
                 streams.put(speaker, audio);

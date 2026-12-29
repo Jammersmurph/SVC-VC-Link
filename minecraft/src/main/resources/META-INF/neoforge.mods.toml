@@ -4,7 +4,7 @@ license="PolyForm Shield License 1.0.0"
 
 [[mods]]
 modId="svcvclink"
-version="0.2.2"
+version="${version}"
 displayName="SVC-VC Link"
 displayURL="https://jammersmurph.github.io/svc-vc/"
 logoFile="svcvc.png"
@@ -23,7 +23,7 @@ side="BOTH"
 [[dependencies.svcvclink]]
 modId="minecraft"
 type="required"
-versionRange="[1.21],[1.21.1],[1.21.4],[1.21.5],[1.21.7],[1.21.8],[1.21.9],[1.21.10],[1.21.11]"
+versionRange="[1.21.1]"
 ordering="NONE"
 side="BOTH"
 

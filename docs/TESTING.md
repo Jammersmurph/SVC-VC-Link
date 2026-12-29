@@ -1,19 +1,17 @@
 # Testing SVC-VC Link
 
-Clone `https://github.com/Jammersmurph/SVC-VC-Link.git`. Use Java 21 and Gradle 8.10.2. For the full Linux x86-64 build, install GCC and Go 1.26.8 or newer.
+Clone `https://github.com/Jammersmurph/SVC-VC-Link.git`. Use Linux x86-64, Java 21, Gradle 8.10.2, Python 3.11+, GCC and Go 1.26.8 or newer. The Forge build also uses a Java 17 toolchain, downloaded by Gradle if needed.
 
 ```sh
 cd minecraft
-gradle clean build --no-daemon
-gradle -p fabric clean build --no-daemon
-gradle verifyPackagedRuntime -Puniversal --no-daemon
+python3 distribute.py
 ```
 
 This runs Java tests, builds the mod and checks [packaged dependencies](PACKAGING.md). The optional `discord/` TypeScript harness has separate checks: run `npm install`, `npm run check`, `npm test` and `npm run build` there with Node.js 22+. It is not part of a server installation.
 
 ## Dedicated-server test
 
-1. Install the same JAR from `minecraft/fabric/build/universal/` on separate [test servers](COMPATIBILITY.md). Use `plugins/` for Paper, Purpur and Spigot, `mods/` for NeoForge and Fabric. Use matching Simple Voice Chat builds and add Fabric API on Fabric. Check [migration](CONFIG.md) before changing any credentials. On each server confirm SVC registers `svcvclink` once, both SVC adapter checks succeed and `/svcvc discord status` and `/svcvc fluxer status` respond.
+1. Install one matching JAR from `minecraft/build/distributions/<loader>/` on each [test server](COMPATIBILITY.md). Use `plugins/` for Paper, Purpur, Spigot and Folia, `mods/` for NeoForge, Forge and Fabric. Use matching Simple Voice Chat builds and add Fabric API on Fabric. Check [migration](CONFIG.md) before changing any credentials. On each server confirm SVC registers `svcvclink` once, both SVC adapter checks succeed and `/svcvc discord status` and `/svcvc fluxer status` respond.
 2. Test [Discord](SETUP.md) and [Fluxer](FLUXER.md) separately, then together. Test Fluxer once with discovery and once with explicit API and gateway URLs. Check each [platform command](CONFIG.md#platform-commands-022), including that reloading one platform leaves the other connected. Confirm `/svcvc status` still reports Discord and `/svcvc reload` reloads both.
 3. Join with a normal SVC client. Create a group and confirm the matching channel appears under the intended category. Verify a bot joins with your nickname. Join the channel with a separate human account.
 4. Speak in both directions. Check individual volume sliders, speaking rings, silence, and the absence of bot echoes. Whispers and speech in other groups must not reach this call.

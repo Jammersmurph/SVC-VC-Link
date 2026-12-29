@@ -6,7 +6,7 @@ Connect Minecraft [Simple Voice Chat](https://modrinth.com/plugin/simple-voice-c
 
 ## Get started
 
-1. [Check server compatibility](docs/COMPATIBILITY.md). The [0.2.2 preview](https://github.com/Jammersmurph/SVC-VC-Link/releases) goes in `plugins/` on Paper, Purpur or Spigot and `mods/` on Fabric or NeoForge. Install matching Simple Voice Chat on the server and clients. Fabric also needs Fabric API.
+1. [Choose a 0.3.0 preview JAR](https://jammersmurph.github.io/svc-vc/install.html#downloads) for your [server version](docs/COMPATIBILITY.md). Use `plugins/` on Paper, Purpur, Spigot or Folia and `mods/` on Fabric, NeoForge or Forge. Install matching Simple Voice Chat on the server and clients. Fabric also needs Fabric API.
 2. Set up [Discord](https://jammersmurph.github.io/svc-vc/discord.html), [Fluxer](https://jammersmurph.github.io/svc-vc/fluxer.html) or [self-hosted Fluxer](https://jammersmurph.github.io/svc-vc/self-hosted.html). Fluxer requires Linux x86-64 and LiveKit.
 3. Start a group. Each platform needs one bot per simultaneous Minecraft participant. Check `/svcvc discord status` (`/svcvc status` on 0.2.1) or `/svcvc fluxer status`.
 

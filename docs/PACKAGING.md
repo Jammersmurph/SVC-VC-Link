@@ -1,19 +1,27 @@
 # SVC-VC Link runtime packaging
 
-## Universal server JAR
+## One source tree, separate releases
 
-Follow the [build and verification steps](TESTING.md). Publish only the JAR under
-`minecraft/fabric/build/universal/`. The two `build/libs/` directories contain
-intermediate builds.
+Edit the shared bridge under `minecraft/src/main/java/`. Set `version` once in
+`minecraft/gradle.properties`. `minecraft/targets.json` controls CI and packaging.
+Run `python3 distribute.py` from `minecraft/` or add `--loader fabric` to work
+on one platform. Only distribute files under `build/distributions/<loader>/`.
+Every JAR has an adjacent SHA-256 file. See [testing](TESTING.md).
 
-The NeoForge base uses Mojang names. Loom compiles the shared sources under
-`org.createvc.fabricbridge` and remaps that copy to Fabric intermediary names.
-Each loader selects its own entry point, SVC registration and mixin configuration.
-Both use the same native transport and nested libraries in `META-INF/jarjar/`.
-`verifyUniversal` checks the dependency lists, entry points, `plugin.yml` and
-the classes in `META-INF/svcvc/bukkit.jar`, including a check for accidental
-Minecraft or mod-loader references in the plugin runtime. The final
-runtime probe tests the packaged audio libraries, not a live call.
+NeoForge uses Mojang names. Loom compiles Fabric against 1.18.2 for the
+legacy command API and 1.21.1 for newer versions. It remaps pre-26.x builds to
+intermediary names. Minecraft 26.x uses the official namespace. Forge uses
+ModDevGradle's legacy plugin and SRG mappings. Compatible targets reuse the
+same compiled classes with exact Minecraft dependencies. Verify each new
+target on a dedicated server before adding it to the release matrix.
+
+CI builds the shared libraries and transport once, then packages each loader
+in a separate job. `distribute.py` checks loader descriptors, nested libraries,
+entry points, licenses and the plugin runtime. The audio probe exercises the
+packaged dependencies offline. Pushes to `dev` publish a combined pre-release
+containing separate files. After checking all servers, dispatch CI on `dev`
+with `publish_targets` to publish one pre-release per `v<version>-<target>`.
+Existing releases are never overwritten.
 
 ## Bukkit-compatible servers
 
@@ -28,6 +36,8 @@ The Bukkit runtime registers through `BukkitVoicechatService`, forwards the
 server tick via the Bukkit scheduler and uses Bukkit players for SVC's native
 roster packets. SVC group retention uses the persistence flag instead of a
 mod-loader mixin. Check both adapter messages when updating SVC.
+Folia has a separate plugin descriptor. Its global scheduler serializes
+bridge ticks and player commands. Entity schedulers deliver player messages.
 
 ## Fluxer
 

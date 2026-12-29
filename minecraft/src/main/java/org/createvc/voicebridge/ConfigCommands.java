@@ -44,7 +44,7 @@ public final class ConfigCommands {
             } catch (IOException exception) { return failure(context.getSource(), "Cannot read private-group role settings."); }
         }, (source, operation, roleId) -> editPrivateRole(source, operation, roleId, sync)));
         for (String field : new String[]{"guild", "category"}) {
-            command.then(Commands.literal(field).then(Commands.argument("id", StringArgumentType.word())
+            command.then(Commands.literal(field).then(Commands.argument("id", CommandArguments.WORD)
                     .executes(context -> {
                         var source = context.getSource();
                         if (BridgeConfig.settings().enabled) return failure(source, "Disable Discord first: /svcvc discord config enabled false");
@@ -61,7 +61,7 @@ public final class ConfigCommands {
                         }
                     })));
         }
-        command.then(Commands.literal("enabled").then(Commands.argument("value", BoolArgumentType.bool())
+        command.then(Commands.literal("enabled").then(Commands.argument("value", CommandArguments.FLAG)
                 .executes(context -> {
                     var source = context.getSource();
                     boolean value = BoolArgumentType.getBool(context, "value");
@@ -83,7 +83,7 @@ public final class ConfigCommands {
                             + (applied ? "Gateway update requested." : "Gateway update failed; check logs.")));
                     return applied ? 1 : 0;
                 })));
-        command.then(Commands.literal("maxBots").then(Commands.argument("count", IntegerArgumentType.integer(1))
+        command.then(Commands.literal("maxBots").then(Commands.argument("count", CommandArguments.POSITIVE)
                 .executes(context -> {
                     var source = context.getSource();
                     int value = IntegerArgumentType.getInteger(context, "count");
@@ -108,7 +108,7 @@ public final class ConfigCommands {
     static LiteralArgumentBuilder<CommandSourceStack> privateRoles(Command<CommandSourceStack> list, RoleEditor editor) {
         var roles = Commands.literal("privateRoles").then(Commands.literal("list").executes(list));
         for (String operation : new String[]{"add", "remove"}) {
-            roles.then(Commands.literal(operation).then(Commands.argument("roleId", StringArgumentType.word())
+            roles.then(Commands.literal(operation).then(Commands.argument("roleId", CommandArguments.WORD)
                     .executes(context -> editor.edit(context.getSource(), operation, StringArgumentType.getString(context, "roleId")))));
         }
         return roles.then(Commands.literal("clear").executes(context -> editor.edit(context.getSource(), "clear", null)));
@@ -119,7 +119,7 @@ public final class ConfigCommands {
 
     static LiteralArgumentBuilder<CommandSourceStack> withPresence(LiteralArgumentBuilder<CommandSourceStack> command) {
         for (String setting : new String[]{"presenceMessages", "presenceActionBar", "presenceGroupList"}) {
-            command.then(Commands.literal(setting).then(Commands.argument("value", BoolArgumentType.bool())
+            command.then(Commands.literal(setting).then(Commands.argument("value", CommandArguments.FLAG)
                     .executes(context -> {
                         boolean value = BoolArgumentType.getBool(context, "value");
                         try {

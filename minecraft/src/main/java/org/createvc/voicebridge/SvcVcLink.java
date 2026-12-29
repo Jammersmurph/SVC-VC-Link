@@ -48,7 +48,7 @@ public final class SvcVcLink {
         var discord = discordCommands().build();
         var root = dispatcher.register(Commands.literal("svcvc")
                 .then(discord)
-                .then(Commands.literal("fluxer").requires(ServerPlatform::isAdmin)
+                .then(Commands.literal("fluxer").requires(ServerPlatform.ADMIN)
                         .executes(context -> providerHelp(context.getSource(), "fluxer"))
                         .then(setup.bots())
                         .then(setup.config())
@@ -97,14 +97,14 @@ public final class SvcVcLink {
                             + (speaking.contains(person) ? " (speaking)" : ""))));
                     return 1;
                 }))
-                .then(Commands.literal("reload").requires(ServerPlatform::isAdmin).executes(context -> {
+                .then(Commands.literal("reload").requires(ServerPlatform.ADMIN).executes(context -> {
                     boolean ok = reloadAll();
                     context.getSource().sendSystemMessage(Component.literal(ok
                                     ? "SVC-VC Link configuration reloaded; voice gateways restarting."
                                     : "SVC-VC Link reload failed; check server logs."));
                     return ok ? Command.SINGLE_SUCCESS : 0;
                 }))
-                .then(Commands.literal("groups").requires(ServerPlatform::isAdmin).executes(context -> {
+                .then(Commands.literal("groups").requires(ServerPlatform.ADMIN).executes(context -> {
                     var groups = VoicechatIntegration.groupSnapshot();
                     var members = VoicechatIntegration.snapshot();
                     context.getSource().sendSystemMessage(Component.literal(
@@ -133,11 +133,11 @@ public final class SvcVcLink {
     }
 
     private com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> discordCommands() {
-        return Commands.literal("discord").requires(ServerPlatform::isAdmin)
+        return Commands.literal("discord").requires(ServerPlatform.ADMIN)
                 .executes(context -> providerHelp(context.getSource(), "discord"))
                 .then(BotCommands.create(this::reloadBots, () -> bots == null ? java.util.List.of() : bots.botUserIds())
-                        .requires(ServerPlatform::isAdmin))
-                .then(ConfigCommands.create(this::reloadBots, this::scheduleAutomaticSync).requires(ServerPlatform::isAdmin))
+                        .requires(ServerPlatform.ADMIN))
+                .then(ConfigCommands.create(this::reloadBots, this::scheduleAutomaticSync).requires(ServerPlatform.ADMIN))
                 .then(Commands.literal("reload").executes(context -> {
                     if (!reloadDiscord()) {
                         context.getSource().sendFailure(Component.literal("Discord reload failed; check svcvclink.json."));
@@ -146,7 +146,7 @@ public final class SvcVcLink {
                     context.getSource().sendSystemMessage(Component.literal("Discord configuration reloaded."));
                     return Command.SINGLE_SUCCESS;
                 }))
-                .then(Commands.literal("sync").requires(ServerPlatform::isAdmin).executes(context -> {
+                .then(Commands.literal("sync").requires(ServerPlatform.ADMIN).executes(context -> {
                     try {
                         DiscordTokenConfig.Data data = DiscordTokenConfig.load();
                         var guild = bots == null ? null : bots.coordinatorGuild(data.guildId);
@@ -169,7 +169,7 @@ public final class SvcVcLink {
                         return 0;
                     }
                 }))
-                .then(Commands.literal("status").requires(ServerPlatform::isAdmin).executes(context -> {
+                .then(Commands.literal("status").requires(ServerPlatform.ADMIN).executes(context -> {
                     int count = bots == null ? 0 : bots.connectedClients();
                     GroupIdentityCoordinator.Snapshot groups = identitySnapshot();
                     int ready = bots == null ? 0 : bots.readyClients();
@@ -274,13 +274,13 @@ public final class SvcVcLink {
                         + DiscordPresenceTracker.names(people, 2)
                         + (speakers.isEmpty() ? "" : " | Speaking: " + DiscordPresenceTracker.names(speakers, 1));
             }
-            player.displayClientMessage(Component.literal(message), true);
+            player.sendSystemMessage(Component.literal(message), true);
             recipients.add(playerId);
         });
         for (java.util.UUID previous : presenceBarRecipients) {
             if (!recipients.contains(previous)) {
                 var player = server.getPlayerList().getPlayer(previous);
-                if (player != null) player.displayClientMessage(Component.empty(), true);
+                if (player != null) player.sendSystemMessage(Component.empty(), true);
             }
         }
         presenceBarRecipients.clear();
@@ -300,7 +300,7 @@ public final class SvcVcLink {
     private void clearPresenceBars(MinecraftServer server) {
         for (java.util.UUID id : presenceBarRecipients) {
             var player = server.getPlayerList().getPlayer(id);
-            if (player != null) player.displayClientMessage(Component.empty(), true);
+            if (player != null) player.sendSystemMessage(Component.empty(), true);
         }
         presenceBarRecipients.clear();
     }

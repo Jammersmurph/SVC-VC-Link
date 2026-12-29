@@ -35,10 +35,14 @@ public final class BotCommands {
                                             + "Warning: console/panel history may retain the token. The JSON file is the safer alternative."));
                             return 0;
                         })
-                        .then(Commands.argument("token", StringArgumentType.greedyString())
-                                .requires(BotCommands::isConsole)
+                        .then(Commands.argument("token", CommandArguments.TEXT)
+                                .requires(ServerPlatform.CONSOLE)
                                 .executes(context -> {
                                     CommandSourceStack source = context.getSource();
+                                    if (!isConsole(source)) {
+                                        source.sendFailure(Component.literal("Use the server console only."));
+                                        return 0;
+                                    }
                                     String token = StringArgumentType.getString(context, "token");
                                     source.sendSystemMessage(Component.literal(BotProfiles.NOTICE));
                                     source.sendSystemMessage(Component.literal("Validating bot with Discord; token hidden."));
@@ -76,7 +80,7 @@ public final class BotCommands {
                         return 1;
                     } catch (IOException exception) { return configFailure(source); }
                 }))
-                .then(Commands.literal("invite").then(Commands.argument("slot", IntegerArgumentType.integer(1))
+                .then(Commands.literal("invite").then(Commands.argument("slot", CommandArguments.POSITIVE)
                         .executes(context -> {
                             var source = context.getSource();
                             int slot = IntegerArgumentType.getInteger(context, "slot");
@@ -93,7 +97,7 @@ public final class BotCommands {
                                 return 1;
                             } catch (IOException exception) { return configFailure(source); }
                         })))
-                .then(Commands.literal("remove").then(Commands.argument("slot", IntegerArgumentType.integer(1))
+                .then(Commands.literal("remove").then(Commands.argument("slot", CommandArguments.POSITIVE)
                         .executes(context -> {
                             var source = context.getSource();
                             int slot = IntegerArgumentType.getInteger(context, "slot");

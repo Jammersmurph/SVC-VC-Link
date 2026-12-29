@@ -41,9 +41,16 @@ def pluginRuntime = tasks.register('bukkitRuntime', Jar) {
     preserveFileTimestamps = false
     reproducibleFileOrder = true
 }
-tasks.named('jar') {
+def plugin = tasks.register('pluginJar', Jar) {
+    dependsOn tasks.named('jar')
+    archiveFileName = "svc-vc-link-bukkit-${version}.jar"
+    from(zipTree(tasks.named('jar').flatMap { it.archiveFile })) {
+        include 'META-INF/jarjar/*.jar', 'META-INF/licenses/**', 'META-INF/LICENCE.md',
+                'META-INF/NOTICE', 'META-INF/THIRD-PARTY-NOTICES.md', '**/*.so', 'svcvc.png', 'svcvc-version.txt'
+    }
     from(sourceSets.bukkitBootstrap.output.classesDirs)
     from(pluginRuntime) { into 'META-INF/svcvc' }
     from('src/bukkit/resources') { expand version: project.version }
     manifest.attributes('paperweight-mappings-namespace': 'mojang')
 }
+tasks.named('assemble') { dependsOn plugin }

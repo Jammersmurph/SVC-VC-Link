@@ -1,6 +1,6 @@
 # SVC-VC Link configuration and upgrades
 
-Stop the server, back up `config/`, and replace the old bridge JAR with one universal SVC-VC Link JAR. Install it in `plugins/` on Paper, Purpur or Spigot, or `mods/` on Fabric or NeoForge. Use the [matching Simple Voice Chat build](COMPATIBILITY.md). Do not load both versions. Update any server scripts that match the previous ID or JAR name.
+Stop the server, back up `config/`, and replace the old bridge JAR with [one matching JAR](COMPATIBILITY.md). Use `plugins/` on Paper, Purpur, Spigot or Folia, or `mods/` on Fabric, NeoForge or Forge. Keep Simple Voice Chat installed. Update any server scripts that match the previous ID or JAR name.
 
 On first start, **leave `config/svcvclink.json` absent**. The mod imports these files from `config/` when present:
 

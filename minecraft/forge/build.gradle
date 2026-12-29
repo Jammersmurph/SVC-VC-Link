@@ -1,0 +1,46 @@
+plugins {
+    id 'net.neoforged.moddev.legacyforge' version '2.0.152'
+}
+def shared = new Properties()
+file('../gradle.properties').withInputStream { shared.load(it) }
+version = shared.getProperty('version')
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+legacyForge {
+    enable {
+        forgeVersion = '1.20.1-47.4.32'
+        disableRecompilation = true
+    }
+}
+repositories {
+    mavenCentral()
+    maven { url = 'https://maven.maxhenkel.de/repository/public' }
+}
+def baseJar = file("../build/libs/svc-vc-link-${version}.jar")
+def unpack = tasks.register('unpackLibraries', Sync) {
+    from(zipTree(baseJar)) {
+        include 'META-INF/jarjar/*.jar'
+        eachFile { path = name }
+        includeEmptyDirs = false
+    }
+    into layout.buildDirectory.dir('bridge-libs')
+}
+dependencies {
+    compileOnly 'de.maxhenkel.voicechat:voicechat-api:2.6.0'
+    compileOnly fileTree('build/bridge-libs') { include '*.jar' }.builtBy(unpack)
+}
+sourceSets.main.java {
+    srcDir '../src/main/java'
+    exclude '**/NeoForgeBridge.java'
+}
+jar {
+    manifest.attributes('MixinConfigs': 'svcvclink.mixins.json')
+    from(zipTree(baseJar)) {
+        include 'META-INF/jarjar/**', 'META-INF/licenses/**', 'META-INF/LICENCE.md',
+                'META-INF/NOTICE', 'META-INF/THIRD-PARTY-NOTICES.md', '**/*.so',
+                'svcvc.png', 'svcvc-version.txt', 'svcvclink.mixins.json'
+    }
+}
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/mods.toml') { expand version: project.version }
+}

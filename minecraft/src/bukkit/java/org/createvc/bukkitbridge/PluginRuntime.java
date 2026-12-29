@@ -31,10 +31,10 @@ public final class PluginRuntime implements Runnable, AutoCloseable, TabExecutor
         command.setTabCompleter(this);
         bridge.onServerStarted(server);
         service.registerPlugin(new VoicechatIntegration());
-        plugin.getServer().getScheduler().runTaskTimer(plugin, () -> {
+        server.scheduler.tick(() -> {
             server.ticks++;
             bridge.onServerTick(server);
-        }, 1, 1);
+        });
     }
 
     private static String input(String[] args) {
@@ -42,16 +42,23 @@ public final class PluginRuntime implements Runnable, AutoCloseable, TabExecutor
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String alias, String[] args) {
+        if (sender instanceof org.bukkit.entity.Player)
+            server.scheduler.command(() -> execute(sender, args));
+        else execute(sender, args);
+        return true;
+    }
+
+    private void execute(CommandSender sender, String[] args) {
+        var source = new CommandSourceStack(sender, server);
         try {
-            commands.execute(input(args), new CommandSourceStack(sender, server));
+            commands.execute(input(args), source);
         } catch (CommandSyntaxException invalid) {
             // Brigadier exceptions can contain the original input, including credentials.
-            sender.sendMessage("Invalid command or insufficient permission. Use /svcvc for help.");
+            source.sendFailure(ServerPlatform.Component.literal("Invalid command or insufficient permission. Use /svcvc for help."));
         } catch (RuntimeException | LinkageError failure) {
-            sender.sendMessage("Voice bridge command failed. Check the server configuration.");
+            source.sendFailure(ServerPlatform.Component.literal("Voice bridge command failed. Check the server configuration."));
             server.plugin.getLogger().warning("Command failed: " + failure.getClass().getSimpleName());
         }
-        return true;
     }
 
     @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {

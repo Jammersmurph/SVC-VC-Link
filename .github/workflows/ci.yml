@@ -4,6 +4,11 @@ on:
     branches: [main, dev]
   pull_request:
   workflow_dispatch:
+    inputs:
+      publish_targets:
+        type: boolean
+        description: Create versioned pre-release tags for all verified targets on dev
+        default: false
 permissions:
   contents: read
 jobs:
@@ -23,11 +28,15 @@ jobs:
       - run: npm run build
   minecraft:
     runs-on: ubuntu-latest
+    outputs:
+      loaders: ${{ steps.matrix.outputs.loaders }}
     defaults:
       run:
         working-directory: minecraft
     steps:
       - uses: actions/checkout@v4
+      - id: matrix
+        run: echo "loaders=$(jq -c 'keys' targets.json)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -40,38 +49,66 @@ jobs:
           go-version-file: minecraft/fluxvoice/go.mod
           cache-dependency-path: minecraft/fluxvoice/go.sum
       - run: gradle build --no-daemon
-      - run: gradle -p fabric build --no-daemon
-      - run: gradle verifyPackagedRuntime -Puniversal --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: svc-vc-link-universal-${{ github.sha }}
-          path: minecraft/fabric/build/universal/*.jar
+          name: base
+          path: minecraft/build/libs/*.jar
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 1
+  package:
+    needs: minecraft
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        loader: ${{ fromJson(needs.minecraft.outputs.loaders) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: base
+          path: minecraft/build/libs
+      - uses: actions/setup-java@v4
+        if: matrix.loader == 'fabric' || matrix.loader == 'forge'
+        with:
+          distribution: temurin
+          java-version: |
+            17
+            21
+      - uses: gradle/actions/setup-gradle@v4
+        if: matrix.loader == 'fabric' || matrix.loader == 'forge'
+        with:
+          gradle-version: '8.10.2'
+      - if: matrix.loader == 'fabric'
+        run: |
+          gradle -p minecraft/fabric build --no-daemon
+          gradle -p minecraft/fabric build -Plegacy --no-daemon
+      - if: matrix.loader == 'forge'
+        run: gradle -p minecraft/forge build --no-daemon
+      - run: python3 minecraft/distribute.py --package-only --loader "${{ matrix.loader }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: jars-${{ matrix.loader }}
+          path: minecraft/build/distributions
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 2
   prerelease:
     name: Publish dev pre-release
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/dev'
-    needs: [discord, minecraft]
+    needs: [discord, package]
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: svc-vc-link-universal-${{ github.sha }}
-          path: release
-      - run: mv release/*.jar "release/SVC-VC-Link-dev-${GITHUB_SHA:0:7}.jar"
+          pattern: jars-*
+          merge-multiple: true
+          path: minecraft/build/distributions
       - name: Publish immutable pre-release
         env:
           GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="dev-${GITHUB_SHA:0:12}"
-          gh release create "$tag" release/*.jar \
-            --repo "$GITHUB_REPOSITORY" \
-            --target "$GITHUB_SHA" \
-            --title "SVC-VC Link · Dev build ${GITHUB_SHA:0:7}" \
-            --notes "Universal server preview. Install in plugins/ on Paper, Purpur or Spigot, or mods/ on supported Fabric and NeoForge versions. Requires Simple Voice Chat. See [server compatibility](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_SHA/docs/COMPATIBILITY.md)." \
-            --prerelease \
-            --latest=false
+          PUBLISH_TARGETS: ${{ inputs.publish_targets }}
+        run: python3 minecraft/publish.py

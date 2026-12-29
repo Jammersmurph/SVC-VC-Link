@@ -36,7 +36,7 @@ class FluxerPlaybackTest {
         };
         var input = Opus.INSTANCE.opus_encoder_create(48000, 2, 2048, IntBuffer.allocate(1));
         assertNotNull(input);
-        try (var playback = new FluxerPlayback(channel, output)) {
+        try (var playback = new FluxerPlayback(new SvcOutput(null, null, channel), output)) {
             byte[] silence = {(byte)0xf8, (byte)0xff, (byte)0xfe};
             assertEquals(0, playback.accept(silence, silence.length, 0));
             int sent = 0;
