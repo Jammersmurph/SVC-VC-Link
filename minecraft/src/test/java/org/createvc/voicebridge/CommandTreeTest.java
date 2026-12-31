@@ -16,8 +16,13 @@ class CommandTreeTest {
     @Test void platformCommandsHaveNoDefaultProviderOrAliases() {
         var dispatcher = new CommandDispatcher<CommandSourceStack>();
         new SvcVcLink().registerCommands(dispatcher);
-        assertEquals(Set.of("svcvc"), names(dispatcher.getRoot()));
+        assertEquals(Set.of("svcvc", "vc"), names(dispatcher.getRoot()));
+        var placeholder = dispatcher.getRoot().getChild("vc");
+        assertTrue(placeholder.getChildren().isEmpty());
+        assertNull(placeholder.getRedirect());
+        assertEquals(0, assertDoesNotThrow(() -> placeholder.getCommand().run(null)));
         var root = dispatcher.getRoot().getChild("svcvc");
+        assertSame(ServerPlatform.ADMIN, root.getRequirement());
         assertEquals(Set.of("discord", "fluxer"), names(root));
         for (String provider : Set.of("discord", "fluxer")) {
             var branch = root.getChild(provider);

@@ -26,7 +26,7 @@ final class ServerPlatform {
         return isConsole(source) || (source.sender instanceof Player && isAdmin(source));
     }
     static boolean isAdmin(CommandSourceStack source) {
-        return isConsole(source) || source.sender.hasPermission("svcvclink.admin");
+        return isConsole(source) || (source.sender instanceof Player player && player.isOp());
     }
     static String playerName(ServerPlayer player) { return player.handle.getName(); }
     static Component link(String label, ClickEvent.Action action, String value) {

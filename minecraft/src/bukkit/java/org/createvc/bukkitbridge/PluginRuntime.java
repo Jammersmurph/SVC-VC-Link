@@ -29,6 +29,9 @@ public final class PluginRuntime implements Runnable, AutoCloseable, TabExecutor
         var command = plugin.getCommand("svcvc");
         command.setExecutor(this);
         command.setTabCompleter(this);
+        var placeholder = plugin.getCommand("vc");
+        placeholder.setExecutor((sender, cmd, alias, args) -> true);
+        placeholder.setTabCompleter((sender, cmd, alias, args) -> List.of());
         bridge.onServerStarted(server);
         service.registerPlugin(new VoicechatIntegration());
         server.scheduler.tick(() -> {
@@ -63,6 +66,7 @@ public final class PluginRuntime implements Runnable, AutoCloseable, TabExecutor
 
     @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         var source = new CommandSourceStack(sender, server);
+        if (!ServerPlatform.isAdmin(source)) return List.of();
         var parsed = commands.parse(input(args), source);
         var parent = parsed.getContext().findSuggestionContext(input(args).length()).parent;
         return commands.getCompletionSuggestions(parsed).join().getList().stream()

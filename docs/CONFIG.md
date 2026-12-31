@@ -47,7 +47,7 @@ In 0.2.2 and later, each limit accepts a positive integer above or below 20. Use
 
 ## Platform commands (0.2.2+)
 
-Operators can use the same commands for either platform. On Bukkit-compatible servers, grant `svcvclink.admin` to delegate operator commands. Players can use either platform’s participant list without it. Omit `/` in the server console.
+All `/svcvc` commands, including participant lists, require operator access (level 3+ on modded servers, OP on Bukkit-compatible servers). Granting `svcvclink.admin` alone does not authorize a non-OP. `/vc` is reserved and performs no action. Omit `/` in the server console.
 
 | Task | Discord | Fluxer |
 | --- | --- | --- |
@@ -71,7 +71,7 @@ Each platform has its own reload command. Setting a Fluxer instance remains cons
 
 Append `messages`, `actionBar` or `groupList` and `true` or `false` to the settings command. For example, `/svcvc fluxer participants settings actionBar false` hides Fluxer’s action bar text while leaving Discord unchanged. Each platform inherits the existing `presence` defaults until you save its own settings under `presence.fluxer` or `presence.discord`.
 
-In-game operators (level 3+, or `svcvclink.admin` on Bukkit) and the local server console can add bots:
+In-game operators (level 3+, or OP on Bukkit) and the local server console can add bots:
 
 ```
 /svcvc discord bot add <token>

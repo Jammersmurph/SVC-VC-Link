@@ -45,7 +45,8 @@ public final class SvcVcLink {
     }
 
     void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("svcvc")
+        dispatcher.register(Commands.literal("vc").executes(context -> 0));
+        dispatcher.register(Commands.literal("svcvc").requires(ServerPlatform.ADMIN)
                 .then(discordCommands())
                 .then(fluxerCommands())
                 .executes(context -> {
@@ -132,8 +133,7 @@ public final class SvcVcLink {
     }
 
     private static int providerHelp(CommandSourceStack source, Platform platform) {
-        String options = ServerPlatform.ADMIN.test(source)
-                ? "<bot | config | participants [groups | settings] | reload | status | sync>" : "participants";
+        String options = "<bot | config | participants [groups | settings] | reload | status | sync>";
         source.sendSystemMessage(Component.literal("/svcvc " + platform.key + " " + options));
         return Command.SINGLE_SUCCESS;
     }

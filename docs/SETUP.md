@@ -182,7 +182,7 @@ Other independent display toggles:
 ```
 
 These control join/leave chat notices and native Discord roster entries respectively.
-They do not disable the audio bridge. Players can also use `/svcvc discord participants`
+They do not disable the audio bridge. Operators can also use `/svcvc discord participants`
 to list the humans in their own group's Discord call.
 
 ## Troubleshooting

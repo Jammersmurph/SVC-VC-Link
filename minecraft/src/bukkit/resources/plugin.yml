@@ -9,6 +9,8 @@ description: Link Simple Voice Chat groups to Discord and Fluxer.
 commands:
   svcvc:
     description: Show voice participants or manage voice bridges
+    permission: svcvclink.admin
+  vc: {}
 permissions:
   svcvclink.admin:
     description: Manage Discord and Fluxer connections and configuration

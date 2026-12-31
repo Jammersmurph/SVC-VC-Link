@@ -52,7 +52,7 @@ def publish():
              "- **Bukkit:** Paper, Purpur, Spigot and Folia. Install in `plugins/`.\n"
              "- **NeoForge** or **Forge:** choose your loader's JAR and install in `mods/`.\n"
              "- **Fabric:** one JAR for all listed versions. Install in `mods/` with matching Fabric API.\n\n"
-             "Use `/svcvc discord participants` or `/svcvc fluxer participants` to see callers in your group. "
+             "All `/svcvc` commands now require operator access in game. `/vc` is reserved and performs no action. New installations default to 20 active bots per platform. Existing limits are preserved. "
              "Each platform has its own participant display settings, bot, config, status, sync and reload commands.\n\n"
              "Operators can add bots in game with `/svcvc discord bot add <token>` or "
              "`/svcvc fluxer bot add <token>`. Command history and logs can retain tokens. "

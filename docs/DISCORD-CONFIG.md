@@ -155,8 +155,7 @@ A change to the mod JAR requires restarting the Minecraft server. Apply Discord 
 
 ## Server-only Discord presence
 
-Players in an SVC group can run `/svcvc discord participants` without operator
-permission. It lists human Discord participants in **their own group's** mapped
+Operators in an SVC group can run `/svcvc discord participants`. It lists human Discord participants in **their own group's** mapped
 voice channel, including recent speakers. There is no command argument for
 viewing another group's roster. All administrative commands remain level 3.
 
