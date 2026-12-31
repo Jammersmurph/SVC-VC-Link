@@ -148,6 +148,9 @@ dependencies {
 
 test {
     useJUnitPlatform()
+    // Command registration initializes Minecraft logging and the bridge template.
+    workingDir = layout.buildDirectory.dir('test-server').get().asFile
+    doFirst { workingDir.mkdirs() }
 }
 
 tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
