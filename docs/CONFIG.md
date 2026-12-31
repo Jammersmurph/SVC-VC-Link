@@ -59,7 +59,13 @@ Operators can use the same commands for either platform. On Bukkit-compatible se
 | Refresh managed channels | `/svcvc discord sync` | `/svcvc fluxer sync` |
 | Reload one platform | `/svcvc discord reload` | `/svcvc fluxer reload` |
 
-`/svcvc reload` reloads both platforms. Presence settings, `/svcvc groups` and `/svcvc participants` are shared. Setting a Fluxer instance remains console-only.
+Each platform has its own reload command. Setting a Fluxer instance remains console-only.
+
+### Participants
+
+- `/svcvc participants` lists people in your group's connected calls.
+- `/svcvc participants groups` lists SVC groups for operators.
+- `/svcvc participants settings` shows shared display settings. Operators can change them with `/svcvc participants settings <messages | actionBar | groupList> <true | false>`.
 
 In-game operators (level 3+, or `svcvclink.admin` on Bukkit) and the local server console can add bots:
 
@@ -69,5 +75,3 @@ In-game operators (level 3+, or `svcvclink.admin` on Bukkit) and the local serve
 ```
 
 Omit `/` in the console. The bridge validates the token and replies with the slot and invite. Client command history, server logs, other plugins and hosting panels may retain the full command. Use the private configuration file to avoid that exposure.
-
-Older Discord commands (`/svcvc config`, `/svcvc bot`, `/svcvc status`, `/svcvc sync`) still work, as does the `/svcdvc` alias.

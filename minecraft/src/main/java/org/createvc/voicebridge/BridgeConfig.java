@@ -125,15 +125,26 @@ final class BridgeConfig {
         } finally { Files.deleteIfExists(tmp); }
     }
 
+    static synchronized void setPresence(Path path, String key, boolean value) throws IOException {
+        var root = read(path);
+        if (!root.has("presence")) root.add("presence",JSON.toJsonTree(new Settings()));
+        switch (key) {
+            case "messages", "groupList", "actionBar" -> root.getAsJsonObject("presence").addProperty(key, value);
+            default -> throw new IOException("Unknown presence setting");
+        }
+        var next = JSON.fromJson(root.get("presence"), Settings.class);
+        next.enabled = current.enabled;
+        next.maxIdentities = current.maxIdentities;
+        write(path, root);
+        current = next;
+    }
+
     static synchronized void configure(Path path, String key, Object value) throws IOException {
         var root = read(path);
         if (!root.has("presence")) root.add("presence",JSON.toJsonTree(new Settings()));
         if (key != null) {
             switch (key) {
                 case "enabled","maxIdentities" -> root.getAsJsonObject("discord").add(key,JSON.toJsonTree(value));
-                case "presenceMessages" -> root.getAsJsonObject("presence").addProperty("messages",(Boolean)value);
-                case "presenceGroupList" -> root.getAsJsonObject("presence").addProperty("groupList",(Boolean)value);
-                case "presenceActionBar" -> root.getAsJsonObject("presence").addProperty("actionBar",(Boolean)value);
                 default -> throw new IOException("Unknown setting");
             }
         }

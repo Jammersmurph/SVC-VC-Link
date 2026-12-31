@@ -89,21 +89,17 @@ final class FluxerCommands {
     LiteralArgumentBuilder<CommandSourceStack> config() {
         var cmd = Commands.literal("config").executes(c -> {
             say(c.getSource(),"Fluxer: /svcvc fluxer config show | guild <id> | category <id> | enabled <true|false> "
-                    + "| maxBots <count> | privateRoles <list|add|remove|clear>. Set instance in the server console only. "
-                    + ConfigCommands.SHARED_HELP);
+                    + "| maxBots <count> | privateRoles <list|add|remove|clear>. Set instance in the server console only.");
             return 1;
         });
         cmd.then(Commands.literal("show").executes(c -> {
             try {
                 var cfg = FluxerConfig.load(path);
-                var presence = BridgeConfig.settings();
                 say(c.getSource(),"Fluxer guild=" + (FluxerConfig.id(cfg.guildId) ? cfg.guildId : "")
                         + "; category=" + (FluxerConfig.id(cfg.categoryId) ? cfg.categoryId : "")
                         + "; enabled=" + cfg.enabled + "; maxBots=" + cfg.maxIdentities
                         + "; configured bots=" + cfg.botTokens.size() + "; owned channels=" + cfg.channelMappings.size()
-                        + "; privateGroupRoleIds=" + cfg.privateGroupRoleIds.stream().filter(FluxerConfig::id).toList()
-                        + "; presenceMessages=" + presence.messages + "; presenceActionBar=" + presence.actionBar
-                        + "; presenceGroupList=" + presence.groupList);
+                        + "; privateGroupRoleIds=" + cfg.privateGroupRoleIds.stream().filter(FluxerConfig::id).toList());
                 return 1;
             } catch (IOException | RuntimeException e) { return failure(c.getSource()); }
         }));
@@ -124,10 +120,21 @@ final class FluxerCommands {
             var setting = Commands.literal(field);
             // An operator must never be able to redirect existing credentials to another server.
             if (field.equals("instance")) setting.requires(ServerPlatform.CONSOLE);
-            cmd.then(setting.then(Commands.argument("value",CommandArguments.TEXT).executes(c -> {
+            var argument = switch (field) {
+                case "enabled" -> Commands.argument("value", CommandArguments.FLAG);
+                case "maxBots" -> Commands.argument("count", CommandArguments.POSITIVE);
+                case "instance" -> Commands.argument("value", CommandArguments.TEXT);
+                default -> Commands.argument("id", CommandArguments.WORD);
+            };
+            cmd.then(setting.then(argument.executes(c -> {
                 if (field.equals("instance") && !BotCommands.isConsole(c.getSource()))
                     return error(c.getSource(),"Use the server console only.");
-                String value = StringArgumentType.getString(c,"value");
+                String value = switch (field) {
+                    case "enabled" -> Boolean.toString(BoolArgumentType.getBool(c, "value"));
+                    case "maxBots" -> Integer.toString(IntegerArgumentType.getInteger(c, "count"));
+                    case "instance" -> StringArgumentType.getString(c, "value");
+                    default -> StringArgumentType.getString(c, "id");
+                };
                 try {
                     var cfg = FluxerConfig.edit(path,data -> change(data,field,value));
                     return apply(c.getSource(),cfg);
@@ -136,7 +143,7 @@ final class FluxerCommands {
                 }
             })));
         }
-        return ConfigCommands.withPresence(cmd);
+        return cmd;
     }
 
     static void change(FluxerConfig cfg,String field,String value) {

@@ -171,14 +171,14 @@ before auto-sync proceeds. More bots are optional; start small and expand as nee
 Prefer the native group list without action-bar text? Run:
 
 ```text
-/svcvc config presenceActionBar false
+/svcvc participants settings actionBar false
 ```
 
 Other independent display toggles:
 
 ```text
-/svcvc config presenceMessages false
-/svcvc config presenceGroupList true
+/svcvc participants settings messages false
+/svcvc participants settings groupList true
 ```
 
 These control join/leave chat notices and native Discord roster entries respectively.

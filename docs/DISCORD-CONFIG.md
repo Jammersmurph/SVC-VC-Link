@@ -30,7 +30,7 @@ The bridge creates `config/svcvclink.json` in the server directory on first star
 
 You do **not** configure player UUIDs, Discord member IDs, or channel member lists. The mod derives active players and their SVC groups from live Simple Voice Chat events, leases bot identities to those players, and derives each generated channel's bot permissions from those current assignments. Unprotected groups use the configured category's human permissions; protected groups use the staff-only policy below. Group join, leave, disconnect, and voice-server-stop events automatically trigger reconciliation. There is no `playerLinks` or `channelMembers` configuration.
 
-The mod attempts owner-only file permissions on POSIX systems. Never commit this file, share real tokens, or put tokens in logs. After editing Discord settings, run `/svcvc discord reload` as an operator (permission level 3). Use `/svcvc reload` to reload both platforms.
+The mod attempts owner-only file permissions on POSIX systems. Never commit this file, share real tokens, or put tokens in logs. After editing Discord settings, run `/svcvc discord reload` as an operator (permission level 3).
 
 ## Bot setup commands
 
@@ -127,7 +127,7 @@ of existing channels. Removing access does not forcibly disconnect existing list
 
 - JDA gateway sessions start from the token pool.
 - `/svcvc discord status` reports gateway readiness and group/identity counts.
-- `/svcvc groups` reports observed SVC groups.
+- `/svcvc participants groups` reports observed SVC groups.
 - `/svcvc discord sync` manually reconciles private Discord channels against the live Minecraft group-to-bot assignment snapshot.
 - Channel mappings are persisted so the mod can recover ownership and delete only channels it created.
 - On existing channels, permissions are reconciled from the currently assigned bot identities; no human Discord account linking or persisted member list is needed.
@@ -169,9 +169,9 @@ expire after one second without audible speech.
 Operators can toggle these shared settings for both platforms without a restart:
 
 ```text
-/svcvc config presenceMessages false
-/svcvc config presenceActionBar false
-/svcvc config presenceGroupList true
+/svcvc participants settings messages false
+/svcvc participants settings actionBar false
+/svcvc participants settings groupList true
 ```
 
 The corresponding JSON keys are `presence.messages`,

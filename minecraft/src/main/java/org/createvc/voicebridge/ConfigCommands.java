@@ -18,7 +18,7 @@ public final class ConfigCommands {
         var command = Commands.literal("config").executes(context -> {
             context.getSource().sendSystemMessage(Component.literal(
                     "Discord: /svcvc discord config show | guild <id> | category <id> | enabled <true|false> | maxBots <count> "
-                            + "| privateRoles <list|add|remove|clear>. " + SHARED_HELP));
+                            + "| privateRoles <list|add|remove|clear>."));
             return 1;
         });
         command.then(Commands.literal("show").executes(context -> {
@@ -28,10 +28,7 @@ public final class ConfigCommands {
                         + "; category=" + data.categoryId + "; enabled=" + BridgeConfig.settings().enabled
                         + "; maxBots=" + BridgeConfig.settings().maxIdentities + "; configured bots=" + data.botTokens.size()
                          + "; owned channels=" + data.channelMappings.size()
-                         + "; privateGroupRoleIds=" + data.privateGroupRoleIds
-                        + "; presenceMessages=" + BridgeConfig.settings().messages
-                        + "; presenceActionBar=" + BridgeConfig.settings().actionBar
-                        + "; presenceGroupList=" + BridgeConfig.settings().groupList));
+                        + "; privateGroupRoleIds=" + data.privateGroupRoleIds));
                 return 1;
             } catch (IOException exception) { return failure(context.getSource(), "Cannot read Discord configuration; contents hidden."); }
         }));
@@ -97,7 +94,7 @@ public final class ConfigCommands {
                             + (applied ? "Gateway update requested." : "Gateway update failed; check logs.")));
                     return applied ? 1 : 0;
                 })));
-        return withPresence(command);
+        return command;
     }
 
     @FunctionalInterface
@@ -114,16 +111,20 @@ public final class ConfigCommands {
         return roles.then(Commands.literal("clear").executes(context -> editor.edit(context.getSource(), "clear", null)));
     }
 
-    static final String SHARED_HELP = "Shared across both platforms: /svcvc config "
-            + "presenceMessages | presenceActionBar | presenceGroupList <true|false>.";
-
-    static LiteralArgumentBuilder<CommandSourceStack> withPresence(LiteralArgumentBuilder<CommandSourceStack> command) {
-        for (String setting : new String[]{"presenceMessages", "presenceActionBar", "presenceGroupList"}) {
+    static LiteralArgumentBuilder<CommandSourceStack> presenceSettings() {
+        var command = Commands.literal("settings").requires(ServerPlatform.ADMIN).executes(context -> {
+            var settings = BridgeConfig.settings();
+            context.getSource().sendSystemMessage(Component.literal("Shared voice display: messages=" + settings.messages
+                    + "; actionBar=" + settings.actionBar + "; groupList=" + settings.groupList
+                    + ". /svcvc participants settings <messages | actionBar | groupList> <true|false>"));
+            return 1;
+        });
+        for (String setting : new String[]{"messages", "actionBar", "groupList"}) {
             command.then(Commands.literal(setting).then(Commands.argument("value", CommandArguments.FLAG)
                     .executes(context -> {
                         boolean value = BoolArgumentType.getBool(context, "value");
                         try {
-                            BridgeConfig.configure(DiscordTokenConfig.path(), setting, value);
+                            BridgeConfig.setPresence(DiscordTokenConfig.path(), setting, value);
                         } catch (IOException | RuntimeException exception) {
                             return failure(context.getSource(), "Could not save presence settings; check file permissions.");
                         }

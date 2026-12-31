@@ -10,6 +10,17 @@ import static org.junit.jupiter.api.Assertions.*;
 class BridgeConfigTest {
     @TempDir Path dir;
 
+    @Test void participantSettingsLeaveBothProvidersUntouched() throws Exception {
+        var file = dir.resolve(BridgeConfig.FILE);
+        var before = BridgeConfig.read(file);
+        BridgeConfig.setPresence(file, "actionBar", false);
+        var after = BridgeConfig.read(file);
+        assertFalse(after.getAsJsonObject("presence").get("actionBar").getAsBoolean());
+        for (String provider : List.of("discord", "fluxer"))
+            assertEquals(before.get(provider), after.get(provider));
+        assertThrows(IOException.class, () -> BridgeConfig.setPresence(file, "enabled", true));
+    }
+
     @Test void providerLimitsDefaultToThirtyAndCanBeRaisedIndependently() throws Exception {
         var file = dir.resolve(BridgeConfig.FILE);
         var root = BridgeConfig.read(file);

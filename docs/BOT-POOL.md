@@ -11,4 +11,4 @@ Leave `maxIdentities` at **30 per provider** unless you run a large server with 
 
 Operators can also use the [bot add commands](CONFIG.md). Command history and server logs can retain tokens.
 
-Grant Change Nickname so leased bots can display player names. Use `/svcvc reload` after editing the [private configuration](CONFIG.md).
+Grant Change Nickname so leased bots can display player names. Use `/svcvc discord reload` or `/svcvc fluxer reload` for the platform you changed after editing the [private configuration](CONFIG.md).

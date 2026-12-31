@@ -1,6 +1,7 @@
 package org.createvc.voicebridge;
 
 import com.mojang.brigadier.Command;
+import com.mojang.brigadier.builder.LiteralArgumentBuilder;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.MinecraftServer;
@@ -22,7 +23,7 @@ public final class SvcVcLink {
     private volatile MinecraftServer runningServer;
     private volatile java.util.Map<java.util.UUID, String> mappedChannels = java.util.Map.of();
     private final java.util.concurrent.atomic.AtomicLong discordVoiceRevision = new java.util.concurrent.atomic.AtomicLong();
-    private final DiscordPresenceTracker discordPresence = new DiscordPresenceTracker();
+    private final DiscordPresenceTracker presence = new DiscordPresenceTracker();
     private volatile FluxerBridge fluxer;
     private volatile de.maxhenkel.voicechat.api.VoicechatServerApi voiceApi;
     private static final java.nio.file.Path CONFIG_PATH = DiscordTokenConfig.path();
@@ -38,47 +39,31 @@ public final class SvcVcLink {
         VoicechatIntegration.setMembershipChangeListener(this::scheduleAutomaticSync);
         VoicechatIntegration.setMicrophonePacketListener(this::forwardMinecraftMicrophonePacket);
         VoicechatIntegration.setServerApiListener(this::onVoicechatServerApi);
-        VoicechatIntegration.setGroupRetention(this::retainGroupForDiscord);
+        VoicechatIntegration.setGroupRetention(this::retainGroupForExternalCall);
         VoicechatIntegration.setPlayerConnectionListener(playerId -> afterVoiceEvents.add(() -> virtualRoster.invalidate(playerId)));
     }
 
     void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
-        var setup = new FluxerCommands(CONFIG_PATH,this::reloadFluxer,
-                () -> fluxer == null ? java.util.List.of() : fluxer.readyIds());
-        var discord = discordCommands().build();
-        var root = dispatcher.register(Commands.literal("svcvc")
-                .then(discord)
-                .then(Commands.literal("fluxer").requires(ServerPlatform.ADMIN)
-                        .executes(context -> providerHelp(context.getSource(), "fluxer"))
-                        .then(setup.bots())
-                        .then(setup.config())
-                        .then(Commands.literal("sync").executes(context -> {
-                            var bridge = fluxer;
-                            if (bridge == null) {
-                                context.getSource().sendFailure(Component.literal("Fluxer is disabled."));
-                                return 0;
-                            }
-                            bridge.requestSync();
-                            context.getSource().sendSystemMessage(Component.literal("Fluxer channel synchronization requested."));
-                            return 1;
-                        }))
-                        .then(Commands.literal("status").executes(context -> {
-                            context.getSource().sendSystemMessage(Component.literal(fluxer == null ? "Fluxer disabled" : fluxer.status()));
-                            return 1;
-                        }))
-                        .then(Commands.literal("reload").executes(context -> {
-                            if (!reloadFluxer()) { context.getSource().sendFailure(Component.literal("Check svcvclink.json")); return 0; }
-                            context.getSource().sendSystemMessage(Component.literal("Fluxer configuration reloaded."));
-                            return 1;
-                        })))
+        dispatcher.register(Commands.literal("svcvc")
+                .then(discordCommands())
+                .then(fluxerCommands())
+                .then(participantCommands())
                 .executes(context -> {
-                    context.getSource().sendSystemMessage(Component.literal(
-                            "SVC-VC Link: /svcvc participants shows your group's external participants. "
-                                    + "Operators: /svcvc discord or /svcvc fluxer for platform commands. "
-                                    + "Shared: /svcvc groups, /svcvc config, /svcvc reload."));
+                    var source = context.getSource();
+                    source.sendSystemMessage(Component.literal("/svcvc participants — show your group's voice participants."));
+                    if (ServerPlatform.ADMIN.test(source)) {
+                        providerHelp(source, "discord");
+                        providerHelp(source, "fluxer");
+                        source.sendSystemMessage(Component.literal("/svcvc participants <groups | settings>"));
+                    }
                     return Command.SINGLE_SUCCESS;
-                })
-                .then(Commands.literal("participants").executes(context -> {
+                }));
+    }
+
+    private LiteralArgumentBuilder<CommandSourceStack> participantCommands() {
+        return Commands.literal("participants")
+                .then(ConfigCommands.presenceSettings())
+                .executes(context -> {
                     var source = context.getSource();
                     var player = source.getPlayerOrException();
                     java.util.UUID groupId = VoicechatIntegration.snapshot().get(player.getUUID());
@@ -90,20 +75,13 @@ public final class SvcVcLink {
                         source.sendFailure(Component.literal("Voice presence is not available yet; try again after the bots connect."));
                         return 0;
                     }
-                    var participants = discordPresence.participants(groupId);
-                    var speaking = discordPresence.speakers(groupId, System.nanoTime());
+                    var participants = presence.participants(groupId);
+                    var speaking = presence.speakers(groupId, System.nanoTime());
                     source.sendSystemMessage(Component.literal("Voice participants in your group: " + participants.size()));
                     participants.forEach(person -> source.sendSystemMessage(Component.literal("- " + person.name()
                             + (speaking.contains(person) ? " (speaking)" : ""))));
                     return 1;
-                }))
-                .then(Commands.literal("reload").requires(ServerPlatform.ADMIN).executes(context -> {
-                    boolean ok = reloadAll();
-                    context.getSource().sendSystemMessage(Component.literal(ok
-                                    ? "SVC-VC Link configuration reloaded; voice gateways restarting."
-                                    : "SVC-VC Link reload failed; check server logs."));
-                    return ok ? Command.SINGLE_SUCCESS : 0;
-                }))
+                })
                 .then(Commands.literal("groups").requires(ServerPlatform.ADMIN).executes(context -> {
                     var groups = VoicechatIntegration.groupSnapshot();
                     var members = VoicechatIntegration.snapshot();
@@ -120,11 +98,35 @@ public final class SvcVcLink {
                                 context.getSource().sendSystemMessage(Component.literal(line));
                             });
                     return Command.SINGLE_SUCCESS;
-                })));
-        // Reuse the guarded nodes so legacy commands keep the same permissions and completions.
-        for (String alias : java.util.List.of("bot", "config", "sync", "status"))
-            root.addChild(discord.getChild(alias));
-        dispatcher.register(Commands.literal("svcdvc").redirect(root).executes(root.getCommand()));
+                }));
+    }
+
+    private LiteralArgumentBuilder<CommandSourceStack> fluxerCommands() {
+        var setup = new FluxerCommands(CONFIG_PATH,this::reloadFluxer,
+                () -> fluxer == null ? java.util.List.of() : fluxer.readyIds());
+        return Commands.literal("fluxer").requires(ServerPlatform.ADMIN)
+                .executes(context -> providerHelp(context.getSource(), "fluxer"))
+                .then(setup.bots())
+                .then(setup.config())
+                .then(Commands.literal("sync").executes(context -> {
+                    var bridge = fluxer;
+                    if (bridge == null) {
+                        context.getSource().sendFailure(Component.literal("Fluxer is disabled."));
+                        return 0;
+                    }
+                    bridge.requestSync();
+                    context.getSource().sendSystemMessage(Component.literal("Fluxer channel synchronization requested."));
+                    return 1;
+                }))
+                .then(Commands.literal("status").executes(context -> {
+                    context.getSource().sendSystemMessage(Component.literal(fluxer == null ? "Fluxer disabled" : fluxer.status()));
+                    return 1;
+                }))
+                .then(Commands.literal("reload").executes(context -> {
+                    if (!reloadFluxer()) { context.getSource().sendFailure(Component.literal("Check svcvclink.json")); return 0; }
+                    context.getSource().sendSystemMessage(Component.literal("Fluxer configuration reloaded."));
+                    return 1;
+                }));
     }
 
     private static int providerHelp(CommandSourceStack source, String provider) {
@@ -132,7 +134,7 @@ public final class SvcVcLink {
         return Command.SINGLE_SUCCESS;
     }
 
-    private com.mojang.brigadier.builder.LiteralArgumentBuilder<CommandSourceStack> discordCommands() {
+    private LiteralArgumentBuilder<CommandSourceStack> discordCommands() {
         return Commands.literal("discord").requires(ServerPlatform.ADMIN)
                 .executes(context -> providerHelp(context.getSource(), "discord"))
                 .then(BotCommands.create(this::reloadBots, () -> bots == null ? java.util.List.of() : bots.botUserIds())
@@ -214,7 +216,7 @@ public final class SvcVcLink {
         String service = flux == null ? "Discord" : discordEnabled ? "Discord / Fluxer" : "Fluxer";
         if (!discordEnabled && flux == null) {
             inboundAudio.updateParticipants(java.util.Map.of());
-            discordPresence.clear();
+            presence.clear();
             presenceAvailable = false;
             presenceInitialized = false;
             updateVirtualMembers(server, java.util.Map.of());
@@ -239,7 +241,7 @@ public final class SvcVcLink {
                     });
                     flux.playerNames = java.util.Map.copyOf(names);
                 }
-                var changes = discordPresence.update(combined);
+                var changes = presence.update(combined);
                 if (presenceInitialized && BridgeConfig.settings().messages) {
                     for (var change : changes) {
                         if (!change.joined().isEmpty()) sendPresenceNotice(server, membership, change.groupId(),
@@ -268,8 +270,8 @@ public final class SvcVcLink {
             if (!presenceAvailable) message = service + ": connection unavailable";
             else if (flux == null && !mappedChannels.containsKey(groupId)) message = "Discord: connecting group...";
             else {
-                var people = discordPresence.participants(groupId);
-                var speakers = discordPresence.speakers(groupId, now);
+                var people = presence.participants(groupId);
+                var speakers = presence.speakers(groupId, now);
                 message = people.isEmpty() ? service + ": no participants" : service + " (" + people.size() + "): "
                         + DiscordPresenceTracker.names(people, 2)
                         + (speakers.isEmpty() ? "" : " | Speaking: " + DiscordPresenceTracker.names(speakers, 1));
@@ -311,7 +313,7 @@ public final class SvcVcLink {
         if (packets == null) return;
         java.util.Set<java.util.UUID> realIds = new java.util.HashSet<>();
         server.getPlayerList().getPlayers().forEach(player -> realIds.add(player.getUUID()));
-        for (var update : virtualRoster.changes(membership, discordPresence.snapshot(), realIds)) {
+        for (var update : virtualRoster.changes(membership, presence.snapshot(), realIds)) {
             var player = server.getPlayerList().getPlayer(update.recipient());
             if (player == null) { virtualRoster.forget(update.recipient()); continue; }
             try {
@@ -344,13 +346,6 @@ public final class SvcVcLink {
         reloadFluxer();
     }
 
-    private synchronized boolean reloadAll() {
-        try {
-            FluxerConfig.load(CONFIG_PATH);
-            return reloadDiscord() && reloadFluxer();
-        } catch (IOException | RuntimeException invalid) { return false; }
-    }
-
     private synchronized boolean reloadDiscord() {
         try {
             BridgeConfig.configure(CONFIG_PATH, null, null);
@@ -362,7 +357,7 @@ public final class SvcVcLink {
         try {
             var config = FluxerConfig.load(CONFIG_PATH);
             if (fluxer != null) fluxer.close();
-            fluxer = config.enabled ? new FluxerBridge(CONFIG_PATH, config, discordPresence) : null;
+            fluxer = config.enabled ? new FluxerBridge(CONFIG_PATH, config, presence) : null;
             if (fluxer != null) {
                 fluxer.setApi(voiceApi);
                 fluxer.start();
@@ -439,7 +434,7 @@ public final class SvcVcLink {
                     boolean receivesGroupAudio = receiverSlotByGroup.getOrDefault(groupId, -1) == slot;
                     manager.setReceivingHandler(slot, data.guildId, receivesGroupAudio
                             ? new DiscordAudioReceiveHandler(groupId, inboundAudio,
-                                    userId -> discordPresence.markSpeaking(groupId, userId, System.nanoTime())) : null);
+                                    userId -> presence.markSpeaking(groupId, userId, System.nanoTime())) : null);
                 }
             }
         } catch (IOException exception) {
@@ -490,7 +485,7 @@ public final class SvcVcLink {
         mappedChannels = java.util.Map.copyOf(channels);
     }
 
-    private boolean retainGroupForDiscord(java.util.UUID groupId) {
+    private boolean retainGroupForExternalCall(java.util.UUID groupId) {
         var flux = fluxer;
         if (flux != null && flux.retain(groupId)) return true;
         String channelId = mappedChannels.get(groupId);
@@ -539,7 +534,7 @@ public final class SvcVcLink {
         }
         // With Fluxer running, let the next roster tick update the combined list in place.
         if (fluxer == null) {
-            discordPresence.clear();
+            presence.clear();
             presenceAvailable = false;
             if (runningServer != null) {
                 updateVirtualMembers(runningServer, java.util.Map.of());
@@ -591,7 +586,7 @@ public final class SvcVcLink {
         voiceApi = null;
         if (bots != null) { bots.close(); bots = null; }
         inboundAudio.close();
-        discordPresence.clear();
+        presence.clear();
         presenceAvailable = false;
         clearPresenceBars(server);
         updateVirtualMembers(server, java.util.Map.of());
