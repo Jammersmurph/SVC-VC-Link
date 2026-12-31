@@ -22,17 +22,17 @@ class BridgeConfigTest {
         assertThrows(IOException.class, () -> BridgeConfig.setPresence(file, DiscordPresenceTracker.Platform.DISCORD, "enabled", true));
     }
 
-    @Test void providerLimitsDefaultToThirtyAndCanBeRaisedIndependently() throws Exception {
+    @Test void providerLimitsDefaultToTwentyAndCanBeRaisedIndependently() throws Exception {
         var file = dir.resolve(BridgeConfig.FILE);
         var root = BridgeConfig.read(file);
         for (String provider : List.of("discord", "fluxer")) {
             var section = root.getAsJsonObject(provider);
-            assertEquals(30, section.get("maxIdentities").getAsInt());
+            assertEquals(20, section.get("maxIdentities").getAsInt());
             assertTrue(section.get("_comment").getAsString().contains("large community"));
         }
         BridgeConfig.configure(file, "maxIdentities", 64);
         assertEquals(64, BridgeConfig.settings().maxIdentities);
-        assertEquals(30, FluxerConfig.load(file).maxIdentities);
+        assertEquals(20, FluxerConfig.load(file).maxIdentities);
         FluxerConfig.edit(file, cfg -> cfg.maxIdentities = 48);
         assertEquals(48, FluxerConfig.load(file).maxIdentities);
         assertEquals(64, DiscordTokenConfig.load(file).maxIdentities);
@@ -41,6 +41,20 @@ class BridgeConfigTest {
             assertThrows(IOException.class, () -> BridgeConfig.configure(file, "maxIdentities", invalid));
         }
         assertEquals(saved, Files.readString(file));
+    }
+
+    @Test void upgradeRefreshesOnlyGeneratedAdviceAndKeepsExplicitThirty() throws Exception {
+        var file = dir.resolve(BridgeConfig.FILE);
+        Files.writeString(file, """
+                {"discord":{"maxIdentities":30,"_comment":"Leave maxIdentities at 30 unless you run a large server with a large community. Each active bot uses a separate connection."},
+                 "fluxer":{"maxIdentities":30,"_comment":"Custom note"}}
+                """);
+        BridgeConfig.configure(file, null, null);
+        var root = BridgeConfig.read(file);
+        assertEquals(30, DiscordTokenConfig.load(file).maxIdentities);
+        assertEquals(30, FluxerConfig.load(file).maxIdentities);
+        assertEquals(BridgeConfig.CAPACITY_NOTE, root.getAsJsonObject("discord").get("_comment").getAsString());
+        assertEquals("Custom note", root.getAsJsonObject("fluxer").get("_comment").getAsString());
     }
 
     @Test void upgradeAddsAdviceWithoutResettingExistingLimitsOrTokens() throws Exception {
@@ -52,7 +66,7 @@ class BridgeConfigTest {
         BridgeConfig.configure(file, null, null);
         var root = BridgeConfig.read(file);
         assertEquals(8, DiscordTokenConfig.load(file).maxIdentities);
-        assertEquals(30, FluxerConfig.load(file).maxIdentities);
+        assertEquals(20, FluxerConfig.load(file).maxIdentities);
         assertEquals(List.of("first"), DiscordTokenConfig.load(file).botTokens);
         assertEquals(List.of("second"), FluxerConfig.load(file).botTokens);
         for (String provider : List.of("discord", "fluxer"))

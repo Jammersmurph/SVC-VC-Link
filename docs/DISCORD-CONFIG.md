@@ -7,7 +7,7 @@ The bridge creates `config/svcvclink.json` in the server directory on first star
 ```json
 {
   "enabled": false,
-  "maxIdentities": 30,
+  "maxIdentities": 20,
   "guildId": "YOUR_DISCORD_SERVER_ID",
   "categoryId": "YOUR_DISCORD_CATEGORY_ID",
   "botTokens": [
@@ -24,7 +24,7 @@ The bridge creates `config/svcvclink.json` in the server directory on first star
 - `guildId`: Discord server where the bridge operates.
 - `categoryId`: category in that server where SVC group voice channels are created.
 - `botTokens`: ordered list of distinct bot tokens. Only the first `maxIdentities` entries can connect.
-- `maxIdentities`: active bot limit. Leave it at 30 unless you run a large server with a large community.
+- `maxIdentities`: active bot limit. Leave it at 20 unless you run a large server with a large community.
 - `privateGroupRoleIds`: staff roles allowed to see, join and speak in channels for password-protected SVC groups (up to 30 roles).
 - `channelMappings`: internal ownership state maintained by the mod. Do not edit it manually; it records which generated Discord channel belongs to each SVC group so cleanup is safe.
 

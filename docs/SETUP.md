@@ -139,7 +139,7 @@ Human Discord participants do not each need a bot.
 | 1 bot | 1 player |
 | 4 bots | 4 players, across their groups |
 | 8 bots | 8 players, across their groups |
-| 40 bots, default limit | 30 players |
+| 40 bots, default limit | 20 players |
 | 40 bots, limit set to 40 | 40 players |
 
 To add capacity:
@@ -160,7 +160,7 @@ the private-file method below is safer.
 4. Invite each bot with `/svcvc discord bot invite 2`, `/svcvc discord bot invite 3`, etc.
 5. Run `/svcvc discord reload`, then check `/svcvc discord bot list`.
 
-Leave `maxIdentities` at 30 unless you run a large server with a large community.
+Leave `maxIdentities` at 20 unless you run a large server with a large community.
 Use `/svcvc discord config maxBots <count>` to change it. The active pool is limited by
 both your token count and `maxIdentities`. Players beyond
 that capacity wait for a free identity. Every bot in the active pool must be ready

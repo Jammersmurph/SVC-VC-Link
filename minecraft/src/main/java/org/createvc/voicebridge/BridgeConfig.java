@@ -8,9 +8,10 @@ import java.nio.file.attribute.PosixFilePermissions;
 /** Local only. Never register this file as a client-synced NeoForge config. */
 final class BridgeConfig {
     static final String FILE = "svcvclink.json";
-    static final int DEFAULT_MAX_IDENTITIES = 30;
-    static final String CAPACITY_NOTE = "Leave maxIdentities at " + DEFAULT_MAX_IDENTITIES
-            + " unless you run a large server with a large community. Each active bot uses a separate connection.";
+    static final int DEFAULT_MAX_IDENTITIES = 20;
+    private static final String CAPACITY_TEMPLATE = "Leave maxIdentities at %d unless you run a large server with a large community. Each active bot uses a separate connection.";
+    static final String CAPACITY_NOTE = CAPACITY_TEMPLATE.formatted(DEFAULT_MAX_IDENTITIES);
+    private static final JsonPrimitive OLD_CAPACITY_NOTE = new JsonPrimitive(CAPACITY_TEMPLATE.formatted(30));
     private static final Gson JSON = new GsonBuilder().setPrettyPrinting().create();
     private static volatile Settings current = new Settings();
 
@@ -112,6 +113,9 @@ final class BridgeConfig {
     }
 
     private static boolean addCapacityNote(JsonObject section) {
+        // Refresh only the previous generated advice, preserving custom notes and saved limits.
+        if (OLD_CAPACITY_NOTE.equals(section.get("_comment")))
+            section.remove("_comment");
         if (section.has("_comment") && section.has("maxIdentities")) return false;
         if (!section.has("_comment")) section.addProperty("_comment", CAPACITY_NOTE);
         var limit = section.remove("maxIdentities");

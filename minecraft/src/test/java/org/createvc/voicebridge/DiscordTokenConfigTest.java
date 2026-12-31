@@ -53,7 +53,7 @@ class DiscordTokenConfigTest {
     void storesSlotsAboveActiveCapacityAndAllowsEmptyPoolAfterLastRemoval() throws Exception {
         Path path = directory.resolve("discord.json");
         for (int i = 0; i < 32; i++) assertEquals(i + 1, DiscordTokenConfig.addBotToken(path, "token-" + i));
-        assertEquals(30, DiscordTokenConfig.load(path).maxIdentities);
+        assertEquals(20, DiscordTokenConfig.load(path).maxIdentities);
         for (int i = 32; i > 0; i--) DiscordTokenConfig.removeBotToken(path, i);
         assertTrue(DiscordTokenConfig.load(path).botTokens.isEmpty());
     }

@@ -6,7 +6,7 @@ export type Lease = { slotId: string; player: PlayerIdentity };
 export class IdentityPool {
   private readonly slots: BotSlot[];
   private readonly leases = new Map<string, Lease>();
-  constructor(slots: BotSlot[], maxIdentities = 30) {
+  constructor(slots: BotSlot[], maxIdentities = 20) {
     if (!Number.isSafeInteger(maxIdentities) || maxIdentities < 1) throw new Error("Expected a positive bot capacity");
     if (new Set(slots.map(s => s.id)).size !== slots.length) throw new Error("Duplicate slot ID");
     if (slots.some(s => !s.id || !s.token)) throw new Error("Invalid slot configuration");

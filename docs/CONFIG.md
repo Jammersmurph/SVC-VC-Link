@@ -21,15 +21,15 @@ Both providers start disabled. This example shows the structure; do not replace 
   "presence": {"messages": true, "actionBar": true, "groupList": true},
   "discord": {
     "enabled": false,
-    "_comment": "Leave maxIdentities at 30 unless you run a large server with a large community. Each active bot uses a separate connection.",
-    "maxIdentities": 30,
+    "_comment": "Leave maxIdentities at 20 unless you run a large server with a large community. Each active bot uses a separate connection.",
+    "maxIdentities": 20,
     "guildId": "", "categoryId": "", "botTokens": [],
     "privateGroupRoleIds": [], "channelMappings": {}
   },
   "fluxer": {
     "enabled": false,
-    "_comment": "Leave maxIdentities at 30 unless you run a large server with a large community. Each active bot uses a separate connection.",
-    "maxIdentities": 30, "instance": "https://fluxer.com",
+    "_comment": "Leave maxIdentities at 20 unless you run a large server with a large community. Each active bot uses a separate connection.",
+    "maxIdentities": 20, "instance": "https://fluxer.com",
     "apiUrl": "", "gatewayUrl": "",
     "guildId": "", "categoryId": "", "botTokens": [],
     "privateGroupRoleIds": [], "channelMappings": {}, "owner": ""
@@ -41,9 +41,9 @@ Follow [Discord setup](SETUP.md) or [Fluxer setup](FLUXER.md) for credentials an
 
 ## Active bot limits
 
-`discord.maxIdentities` and `fluxer.maxIdentities` each default to **30**. Leave them at 30 unless you run a large server with a large community. Eight tokens start at most eight bots. With 40 tokens and the default limit, the first 30 are active and the other ten stay saved. Upgrading preserves existing limits.
+`discord.maxIdentities` and `fluxer.maxIdentities` each default to **20**. Leave them at 20 unless you run a large server with a large community. Eight tokens start at most eight bots. With 40 tokens and the default limit, the first 20 are active and the other twenty stay saved. Upgrading preserves existing limits.
 
-In 0.2.2 and later, each limit accepts a positive integer above or below 30. Use `/svcvc discord config maxBots <count>` for Discord or `/svcvc fluxer config maxBots <count>` for Fluxer. The `_comment` fields are guidance only.
+In 0.2.2 and later, each limit accepts a positive integer above or below 20. Use `/svcvc discord config maxBots <count>` for Discord or `/svcvc fluxer config maxBots <count>` for Fluxer. The `_comment` fields are guidance only.
 
 ## Platform commands (0.2.2+)
 

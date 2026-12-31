@@ -26,7 +26,7 @@ Operators can retrieve the invite and activate the bridge in Minecraft:
 /svcvc fluxer status
 ```
 
-Leave `maxIdentities` at 30 unless you run a large server with a large community. `/svcvc fluxer config maxBots <count>` sets a positive active limit independently of Discord. If already enabled, run `/svcvc fluxer reload` after inviting. Removing a slot with `/svcvc fluxer bot remove 1` renumbers later slots and leaves the bot in the guild. Removing the last token disables Fluxer. These commands do not restart Discord.
+Leave `maxIdentities` at 20 unless you run a large server with a large community. `/svcvc fluxer config maxBots <count>` sets a positive active limit independently of Discord. If already enabled, run `/svcvc fluxer reload` after inviting. Removing a slot with `/svcvc fluxer bot remove 1` renumbers later slots and leaves the bot in the guild. Removing the last token disables Fluxer. These commands do not restart Discord.
 
 ## Private file setup
 
@@ -36,7 +36,7 @@ Leave `maxIdentities` at 30 unless you run a large server with a large community
 ```json
 {
   "enabled": true,
-  "maxIdentities": 30,
+  "maxIdentities": 20,
   "instance": "https://fluxer.com",
   "apiUrl": "",
   "gatewayUrl": "",

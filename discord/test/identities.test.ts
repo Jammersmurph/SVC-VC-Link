@@ -7,7 +7,7 @@ const alex = { uuid: "00000000-0000-0000-0000-000000000002", username: "Alex" };
 test("capacity limits leases, not stored tokens or group membership", () => {
   const players = Array.from({length: 40}, (_, i) => ({ uuid: String(i), username: `player${i}` }));
   const slots = loadBotSlots(players.map(p => `test-${p.uuid}`).join(","));
-  assert.equal(new IdentityPool(slots).reconcile(players).length, 30);
+  assert.equal(new IdentityPool(slots).reconcile(players).length, 20);
   assert.equal(new IdentityPool(slots, 35).reconcile(players).length, 35);
   assert.equal(new IdentityPool(slots, 50).reconcile(players).length, 40);
   assert.throws(() => new IdentityPool(slots, 0), /positive/);

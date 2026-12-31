@@ -52,7 +52,7 @@ class FluxerTest {
         var cfg = FluxerConfig.edit(path, c -> c.botTokens = java.util.stream.IntStream.range(0, 31)
                 .mapToObj(i -> "test-" + i).toList());
         assertEquals(32, FluxerConfig.add(path, cfg, "extra"));
-        assertEquals(30, FluxerConfig.load(path).maxIdentities);
+        assertEquals(20, FluxerConfig.load(path).maxIdentities);
         FluxerConfig.edit(path, c -> c.maxIdentities = 32);
         assertEquals(32, FluxerConfig.load(path).maxIdentities);
         assertEquals("extra", FluxerConfig.remove(path, 31).botTokens.getLast());
