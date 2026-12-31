@@ -34,10 +34,10 @@ The mod attempts owner-only file permissions on POSIX systems. Never commit this
 
 ## Bot setup commands
 
-- **Server console only:** `svcvc discord bot add <token>` validates the token with Discord,
+- **Operators and server console:** `/svcvc discord bot add <token>` validates the token with Discord,
   saves it without changing the guild/category/channel mappings, restarts the
   gateways, and prints an invite link. Invalid tokens are not saved. This command
-  is unavailable to players, command blocks and RCON.
+  can appear in command history and logs. Prefer the private file for sensitive credentials.
 - **Operators (level 3):** `/svcvc discord bot list` lists one-based slots and gateway
   readiness without displaying tokens.
 - `/svcvc discord bot invite <slot>` validates an existing token and returns a clickable
@@ -45,10 +45,9 @@ The mod attempts owner-only file permissions on POSIX systems. Never commit this
 - `/svcvc discord bot remove <slot>` removes a configured token and restarts Discord gateways.
   Later slots are renumbered. This does not kick the bot from Discord.
 
-**Security:** AMP and other console frontends may retain command input in logs
-or history even though the mod never echoes the token. Editing the owner-only
-JSON file remains the safer option. Never enter token-bearing commands in
-Minecraft chat, share screenshots of them, or paste tokens into support chats.
+**Security:** Minecraft clients, server plugins and AMP may retain commands in logs
+or history even though the bridge never echoes the token. Editing the owner-only
+JSON file remains the safer option. Never post tokens or screenshots of commands in chat.
 
 A Discord administrator still has to open and approve each invite; the mod
 cannot automatically add accounts to a Discord guild. Enable **Server Members

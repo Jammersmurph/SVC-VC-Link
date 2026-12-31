@@ -25,14 +25,10 @@ final class FluxerCommands {
 
     LiteralArgumentBuilder<CommandSourceStack> bots() {
         var cmd = Commands.literal("bot").executes(c -> {
-            say(c.getSource(),"Fluxer: /svcvc fluxer bot list | invite <slot> | remove <slot>. Add tokens only in the server console.");
+            say(c.getSource(),BotCommands.help("fluxer"));
             return 1;
         });
-        cmd.then(Commands.literal("add").requires(ServerPlatform.CONSOLE)
-                .then(Commands.argument("token",CommandArguments.TEXT)
-                        .executes(c -> BotCommands.isConsole(c.getSource())
-                                ? lookup(c.getSource(),0,StringArgumentType.getString(c,"token"))
-                                : error(c.getSource(),"Use the server console only."))));
+        cmd.then(BotCommands.add("fluxer", (source, token) -> lookup(source, 0, token)));
         cmd.then(Commands.literal("list").executes(c -> {
             var source = c.getSource();
             try {
@@ -67,16 +63,16 @@ final class FluxerCommands {
             var cfg = FluxerConfig.load(path);
             if (slot > cfg.botTokens.size()) return error(source,"No Fluxer bot in that slot.");
             String token = slot == 0 ? supplied : cfg.botTokens.get(slot - 1);
-            if (slot == 0) say(source,BotProfiles.NOTICE);
             if (slot == 0 && cfg.botTokens.contains(token))
                 return error(source,"Duplicate Fluxer token.");
-            say(source,"Validating with Fluxer; token hidden.");
+            say(source,"Validating bot with Fluxer; token hidden.");
             Thread.startVirtualThread(() -> {
                 try {
                     String url = FluxerBotSetup.validate(cfg,token);
                     source.getServer().execute(() -> {
                         try {
                             int number = slot == 0 ? FluxerConfig.add(path,cfg,token) : slot;
+                            if (slot == 0) say(source,"Bot saved in slot " + number + ".");
                             link(source,"Invite Fluxer bot in slot " + number + ": " + url,ClickEvent.Action.OPEN_URL,url);
                             say(source,"Approve the invite in Fluxer, then run /svcvc fluxer reload.");
                             if (slot == 0 && cfg.enabled) apply(source,cfg);

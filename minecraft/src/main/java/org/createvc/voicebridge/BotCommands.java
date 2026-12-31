@@ -13,8 +13,35 @@ import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 import java.util.List;
 
-/** Operator-facing setup. Secret-bearing arguments are deliberately console-only. */
+/** Shared operator and local-console onboarding. */
 public final class BotCommands {
+    static String help(String provider) {
+        return "/svcvc " + provider + " bot add <token> | list | invite <slot> | remove <slot>. "
+                + "Command history and logs may retain tokens. Use the private configuration file to avoid this.";
+    }
+
+    static LiteralArgumentBuilder<CommandSourceStack> add(String provider,
+            java.util.function.ToIntBiFunction<CommandSourceStack, String> validate) {
+        return Commands.literal("add").requires(ServerPlatform.ADMIN)
+                .executes(c -> {
+                    c.getSource().sendFailure(Component.literal(help(provider)));
+                    return 0;
+                })
+                .then(Commands.argument("token", CommandArguments.TEXT).executes(c -> {
+                    var source = c.getSource();
+                    if (!ServerPlatform.canAddBot(source)) {
+                        source.sendFailure(Component.literal("Use an operator account or the server console."));
+                        return 0;
+                    }
+                    String token = StringArgumentType.getString(c, "token").strip();
+                    if (token.isBlank() || token.chars().anyMatch(Character::isWhitespace)) {
+                        source.sendFailure(Component.literal(help(provider)));
+                        return 0;
+                    }
+                    source.sendSystemMessage(Component.literal(BotProfiles.NOTICE));
+                    return validate.applyAsInt(source, token);
+                }));
+    }
     static boolean isConsole(CommandSourceStack source) {
         return ServerPlatform.isConsole(source);
     }
@@ -22,47 +49,28 @@ public final class BotCommands {
     public static LiteralArgumentBuilder<CommandSourceStack> create(BooleanSupplier reload, Supplier<List<String>> readyIds) {
         return Commands.literal("bot")
                 .executes(context -> {
-                    context.getSource().sendSystemMessage(Component.literal(
-                            "Bot setup: /svcvc discord bot list | invite <slot> | remove <slot>. "
-                                    + "Add tokens only in the server console: svcvc discord bot add <token>. "
-                                    + "Console/panel history may retain tokens; never enter them in player chat."));
+                    context.getSource().sendSystemMessage(Component.literal(help("discord")));
                     return 1;
                 })
-                .then(Commands.literal("add")
-                        .executes(context -> {
-                            context.getSource().sendFailure(Component.literal(
-                                    "Use svcvc discord bot add <token> in the server console only. "
-                                            + "Warning: console/panel history may retain the token. The JSON file is the safer alternative."));
-                            return 0;
-                        })
-                        .then(Commands.argument("token", CommandArguments.TEXT)
-                                .requires(ServerPlatform.CONSOLE)
-                                .executes(context -> {
-                                    CommandSourceStack source = context.getSource();
-                                    if (!isConsole(source)) {
-                                        source.sendFailure(Component.literal("Use the server console only."));
-                                        return 0;
-                                    }
-                                    String token = StringArgumentType.getString(context, "token");
-                                    source.sendSystemMessage(Component.literal(BotProfiles.NOTICE));
-                                    source.sendSystemMessage(Component.literal("Validating bot with Discord; token hidden."));
-                                    DiscordBotSetup.validate(token).whenComplete((application, error) -> source.getServer().execute(() -> {
-                                        if (error != null) {
-                                            source.sendFailure(Component.literal("Bot not added: Discord validation failed. "
-                                                    + "Check the bot token or retry later; existing configuration is unchanged."));
-                                            return;
-                                        }
-                                        try {
-                                            int slot = DiscordTokenConfig.addBotToken(token);
-                                            source.sendSystemMessage(Component.literal("Bot saved in slot " + slot + "."));
-                                            sendInvite(source, slot, application, DiscordTokenConfig.load().guildId);
-                                            applyChanges(source, reload);
-                                        } catch (IOException exception) {
-                                            source.sendFailure(Component.literal("Unable to save bot: check for a duplicate token or configuration/file errors."));
-                                        }
-                                    }));
-                                    return 1;
-                                })))
+                .then(add("discord", (source, token) -> {
+                    source.sendSystemMessage(Component.literal("Validating bot with Discord; token hidden."));
+                    DiscordBotSetup.validate(token).whenComplete((application, error) -> source.getServer().execute(() -> {
+                        if (error != null) {
+                            source.sendFailure(Component.literal("Bot not added: Discord validation failed. "
+                                    + "Check the bot token or retry later; existing configuration is unchanged."));
+                            return;
+                        }
+                        try {
+                            int slot = DiscordTokenConfig.addBotToken(token);
+                            source.sendSystemMessage(Component.literal("Bot saved in slot " + slot + "."));
+                            sendInvite(source, slot, application, DiscordTokenConfig.load().guildId);
+                            applyChanges(source, reload);
+                        } catch (IOException exception) {
+                            source.sendFailure(Component.literal("Unable to save bot: check for a duplicate token or configuration/file errors."));
+                        }
+                    }));
+                    return 1;
+                }))
                 .then(Commands.literal("list").executes(context -> {
                     var source = context.getSource();
                     try {

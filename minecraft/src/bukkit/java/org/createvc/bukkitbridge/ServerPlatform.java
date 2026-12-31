@@ -22,6 +22,9 @@ final class ServerPlatform {
     static final java.util.function.Predicate<CommandSourceStack> CONSOLE = ServerPlatform::isConsole;
     static Player recipient(ServerPlayer player) { return player.handle; }
     static boolean isConsole(CommandSourceStack source) { return source.sender == Bukkit.getConsoleSender(); }
+    static boolean canAddBot(CommandSourceStack source) {
+        return isConsole(source) || (source.sender instanceof Player && isAdmin(source));
+    }
     static boolean isAdmin(CommandSourceStack source) {
         return isConsole(source) || source.sender.hasPermission("svcvclink.admin");
     }

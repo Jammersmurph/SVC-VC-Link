@@ -45,6 +45,10 @@ final class ServerPlatform {
         return source.source == source.getServer() && source.getEntity() == null && OWNER.test(source);
     }
 
+    static boolean canAddBot(CommandSourceStack source) {
+        return isConsole(source) || (source.getEntity() instanceof ServerPlayer && ADMIN.test(source));
+    }
+
     static String playerName(ServerPlayer player) {
         return player.getName().getString();
     }

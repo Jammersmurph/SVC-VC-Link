@@ -1,4 +1,5 @@
 """Publish a single preview with a small set of compatible loader bundles."""
+import json
 import os
 import subprocess
 
@@ -21,7 +22,17 @@ def assets():
             jars.append(DIST / loader / f"SVC-VC-Link-{key}-{VERSION}.jar")
     require(set(DIST.rglob("*.jar")) == set(jars), "Missing or unexpected JARs")
     checksums(TARGETS)
-    return [*jars, DIST / "SHA256SUMS"]
+    compatibility = {}
+    for loader in TARGETS:
+        servers = {label.lower(): vs for kind, label, vs in platforms() if kind == loader}
+        versions = sorted(set().union(*servers.values()), key=lambda v: tuple(map(int, v.split("."))))
+        compatibility[f"SVC-VC-Link-{loader}-{VERSION}.jar"] = {
+            "loaders": list(dict.fromkeys([loader, *servers])),
+            "game_versions": versions, "versions_by_server": servers,
+        }
+    manifest = DIST / "compatibility.json"
+    manifest.write_text(json.dumps(compatibility, indent=2) + "\n")
+    return [*jars, DIST / "SHA256SUMS", manifest]
 
 
 def publish():
@@ -41,7 +52,9 @@ def publish():
              "- **Bukkit:** Paper, Purpur, Spigot and Folia. Install in `plugins/`.\n"
              "- **NeoForge** or **Forge:** choose your loader's JAR and install in `mods/`.\n"
              "- **Fabric:** one JAR for all listed versions. Install in `mods/` with matching Fabric API.\n\n"
-             "Includes independent Discord and Fluxer controls and configurable bot limits.")
+             "Operators can add bots in game with `/svcvc discord bot add <token>` or "
+             "`/svcvc fluxer bot add <token>`. Command history and logs can retain tokens. "
+             "Use the private configuration file to avoid this exposure.")
     notes += "\n\n" + release_table(repo, tag)
     subprocess.run(["gh", "release", "create", tag, *files, "--target", sha, "--repo", repo,
                     "--title", f"SVC-VC Link {VERSION} preview · {sha[:7]}", "--notes", notes,

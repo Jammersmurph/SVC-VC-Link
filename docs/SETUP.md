@@ -144,12 +144,12 @@ Human Discord participants do not each need a bot.
 
 To add capacity:
 
-**Command shortcut:** repeat bot creation, then run `svcvc discord bot add <token>` in
-the **Minecraft server console only**. It validates and saves the token, prints
+**Command shortcut:** repeat bot creation, then run `/svcvc discord bot add <token>` as
+an operator or omit `/` in the server console. It validates and saves the token, prints
 the new slot's invite, and reloads gateways. Approve the invite, or retrieve it
 in-game with `/svcvc discord bot invite <slot>`. Repeat for each additional bot,
 then run `/svcvc discord reload` after inviting.
-Never enter tokens in player chat. Console/panel history may retain them;
+Never post tokens in public chat. Command history and logs may retain them;
 the private-file method below is safer.
 
 1. Repeat step 2 for each new application. Names like **SVC Link 2**, **SVC Link 3**,

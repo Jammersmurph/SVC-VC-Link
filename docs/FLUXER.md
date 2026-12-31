@@ -15,7 +15,7 @@ svcvc fluxer config category <categoryId>
 svcvc fluxer bot add <token>
 ```
 
-Instance changes and token entry are console-only. AMP may retain console history. To avoid this, use the file setup below. The mod validates each bot against the configured instance, saves it and prints an invite. Approve the invite in the correct guild. Repeat `bot add` and approval for each additional bot.
+Instance changes are console-only. Operators can also run `/svcvc fluxer bot add <token>` in game. Command history and logs may retain tokens. To avoid this, use the file setup below. The mod validates each bot against the configured instance, saves it and prints an invite. Approve the invite in the correct guild. Repeat `bot add` and approval for each additional bot.
 
 Operators can retrieve the invite and activate the bridge in Minecraft:
 

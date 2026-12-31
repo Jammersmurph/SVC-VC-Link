@@ -18,7 +18,7 @@ This runs Java tests, builds the mod and checks [packaged dependencies](PACKAGIN
 5. Repeat with a protected group. Check that a non-admin without a configured role cannot view or join, even with category access. Verify the assigned staff role can join.
 6. Leave Minecraft first. Check retention while a human stays in voice, then leave voice and verify channel cleanup and bot reuse. Repeat after a gateway reconnect.
 
-On Bukkit, check `/svcvc` tab completion as an ordinary player: only `participants` should appear. Grant `svcvclink.admin` and verify that both provider config screens open. Check that the `bot add` token argument still requires the local console and that `/svcdvc` applies the same permissions. Use dummy data in an isolated test server.
+Check `/svcvc` tab completion as an ordinary player: only `participants` should appear. Grant level 3 or Bukkit `svcvclink.admin` and verify both provider config screens open. For Discord and Fluxer, check that `bot add` shows the history warning and `bot add dummy` reaches validation for the operator and local console. Verify ordinary players, RCON and command blocks cannot add bots. Check `/svcdvc` uses the same permissions and Fluxer instance changes remain console-only. Use dummy data in an isolated test server.
 
 Report the build commit, platform, provider, and observed results. Remove tokens, voice grants and private server details from logs. A gateway READY event alone does not verify voice.
 
