@@ -13,12 +13,13 @@ class BridgeConfigTest {
     @Test void participantSettingsLeaveBothProvidersUntouched() throws Exception {
         var file = dir.resolve(BridgeConfig.FILE);
         var before = BridgeConfig.read(file);
-        BridgeConfig.setPresence(file, "actionBar", false);
+        BridgeConfig.setPresence(file, DiscordPresenceTracker.Platform.FLUXER, "actionBar", false);
         var after = BridgeConfig.read(file);
-        assertFalse(after.getAsJsonObject("presence").get("actionBar").getAsBoolean());
+        assertFalse(BridgeConfig.settings().display(DiscordPresenceTracker.Platform.FLUXER).actionBar);
+        assertTrue(BridgeConfig.settings().display(DiscordPresenceTracker.Platform.DISCORD).actionBar);
         for (String provider : List.of("discord", "fluxer"))
             assertEquals(before.get(provider), after.get(provider));
-        assertThrows(IOException.class, () -> BridgeConfig.setPresence(file, "enabled", true));
+        assertThrows(IOException.class, () -> BridgeConfig.setPresence(file, DiscordPresenceTracker.Platform.DISCORD, "enabled", true));
     }
 
     @Test void providerLimitsDefaultToThirtyAndCanBeRaisedIndependently() throws Exception {

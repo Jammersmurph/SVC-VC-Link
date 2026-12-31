@@ -48,8 +48,8 @@ required. Players need only normal Simple Voice Chat.
 Chat/action-bar indicators are optional. To hide them while using the native list:
 
 ```text
-/svcvc participants settings messages false
-/svcvc participants settings actionBar false
+/svcvc discord participants settings messages false
+/svcvc discord participants settings actionBar false
 ```
 
 The attached beta preserves the exact server-tested binary. Its internal mod

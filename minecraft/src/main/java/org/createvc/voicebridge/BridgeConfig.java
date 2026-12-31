@@ -16,8 +16,22 @@ final class BridgeConfig {
 
     static class Settings {
         boolean messages = true, actionBar = true, groupList = true;
+        Display discord, fluxer;
+        Display display(DiscordPresenceTracker.Platform platform) {
+            Display override = platform == DiscordPresenceTracker.Platform.FLUXER ? fluxer : discord;
+            return override == null ? new Display(messages, actionBar, groupList) : override;
+        }
         transient boolean enabled;
         transient int maxIdentities = DEFAULT_MAX_IDENTITIES;
+    }
+    static final class Display {
+        boolean messages = true, actionBar = true, groupList = true;
+        Display() {}
+        Display(boolean messages, boolean actionBar, boolean groupList) {
+            this.messages = messages;
+            this.actionBar = actionBar;
+            this.groupList = groupList;
+        }
     }
 
     static Settings settings() { return current; }
@@ -125,13 +139,26 @@ final class BridgeConfig {
         } finally { Files.deleteIfExists(tmp); }
     }
 
-    static synchronized void setPresence(Path path, String key, boolean value) throws IOException {
+    static synchronized void reloadPresence(Path path) throws IOException {
+        var root = read(path);
+        var next = root.has("presence") ? JSON.fromJson(root.get("presence"), Settings.class) : new Settings();
+        if (next == null) throw new IOException("Missing presence settings");
+        next.enabled = current.enabled;
+        next.maxIdentities = current.maxIdentities;
+        current = next;
+    }
+
+    static synchronized void setPresence(Path path, DiscordPresenceTracker.Platform platform,
+                                         String key, boolean value) throws IOException {
         var root = read(path);
         if (!root.has("presence")) root.add("presence",JSON.toJsonTree(new Settings()));
+        var section = root.getAsJsonObject("presence");
+        var display = JSON.toJsonTree(JSON.fromJson(section, Settings.class).display(platform)).getAsJsonObject();
         switch (key) {
-            case "messages", "groupList", "actionBar" -> root.getAsJsonObject("presence").addProperty(key, value);
+            case "messages", "groupList", "actionBar" -> display.addProperty(key, value);
             default -> throw new IOException("Unknown presence setting");
         }
+        section.add(platform.key, display);
         var next = JSON.fromJson(root.get("presence"), Settings.class);
         next.enabled = current.enabled;
         next.maxIdentities = current.maxIdentities;

@@ -4,7 +4,17 @@ import java.util.*;
 
 /** Group-scoped human presence, with short-lived speaking indicators and no Discord REST calls. */
 public final class DiscordPresenceTracker {
+    enum Platform {
+        DISCORD("discord", "Discord"), FLUXER("fluxer", "Fluxer");
+        final String key, label;
+        Platform(String key, String label) { this.key = key; this.label = label; }
+        List<Participant> select(List<Participant> people) {
+            return people.stream().filter(p -> p.platform() == this).toList();
+        }
+    }
+
     public record Participant(String id, String name) {
+        Platform platform() { return id.startsWith("fluxer:") ? Platform.FLUXER : Platform.DISCORD; }
         public Participant {
             if (id == null || !id.matches("[0-9]{17,20}|fluxer:[1-9][0-9]{0,18}")) throw new IllegalArgumentException("Invalid voice user ID");
             StringBuilder clean = new StringBuilder();

@@ -9,6 +9,7 @@ import com.mojang.brigadier.CommandDispatcher;
 import net.minecraft.commands.CommandSourceStack;
 
 import java.io.IOException;
+import org.createvc.voicebridge.DiscordPresenceTracker.Platform;
 
 /** Server-only SVC bridge for Discord and Fluxer. */
 public final class SvcVcLink {
@@ -28,7 +29,7 @@ public final class SvcVcLink {
     private volatile de.maxhenkel.voicechat.api.VoicechatServerApi voiceApi;
     private static final java.nio.file.Path CONFIG_PATH = DiscordTokenConfig.path();
     private final java.util.Set<java.util.UUID> presenceBarRecipients = new java.util.HashSet<>();
-    private boolean presenceAvailable;
+    private boolean discordAvailable;
     private boolean presenceInitialized;
     private int lastPresenceWarningTick = -600;
     private final VirtualDiscordRoster virtualRoster = new VirtualDiscordRoster();
@@ -47,22 +48,15 @@ public final class SvcVcLink {
         dispatcher.register(Commands.literal("svcvc")
                 .then(discordCommands())
                 .then(fluxerCommands())
-                .then(participantCommands())
                 .executes(context -> {
-                    var source = context.getSource();
-                    source.sendSystemMessage(Component.literal("/svcvc participants — show your group's voice participants."));
-                    if (ServerPlatform.ADMIN.test(source)) {
-                        providerHelp(source, "discord");
-                        providerHelp(source, "fluxer");
-                        source.sendSystemMessage(Component.literal("/svcvc participants <groups | settings>"));
-                    }
+                    for (Platform platform : Platform.values()) providerHelp(context.getSource(), platform);
                     return Command.SINGLE_SUCCESS;
                 }));
     }
 
-    private LiteralArgumentBuilder<CommandSourceStack> participantCommands() {
+    private LiteralArgumentBuilder<CommandSourceStack> participantCommands(Platform platform) {
         return Commands.literal("participants")
-                .then(ConfigCommands.presenceSettings())
+                .then(ConfigCommands.presenceSettings(platform))
                 .executes(context -> {
                     var source = context.getSource();
                     var player = source.getPlayerOrException();
@@ -71,13 +65,15 @@ public final class SvcVcLink {
                         source.sendFailure(Component.literal("Join an SVC group to see its external participants."));
                         return 0;
                     }
-                    if (!presenceAvailable) {
-                        source.sendFailure(Component.literal("Voice presence is not available yet; try again after the bots connect."));
+                    boolean available = platform == Platform.FLUXER ? fluxer != null && fluxer.hasSnapshot()
+                            : bots != null && discordAvailable;
+                    if (!available) {
+                        source.sendFailure(Component.literal(platform.label + " voice presence is unavailable."));
                         return 0;
                     }
-                    var participants = presence.participants(groupId);
+                    var participants = platform.select(presence.participants(groupId));
                     var speaking = presence.speakers(groupId, System.nanoTime());
-                    source.sendSystemMessage(Component.literal("Voice participants in your group: " + participants.size()));
+                    source.sendSystemMessage(Component.literal(platform.label + " participants in your group: " + participants.size()));
                     participants.forEach(person -> source.sendSystemMessage(Component.literal("- " + person.name()
                             + (speaking.contains(person) ? " (speaking)" : ""))));
                     return 1;
@@ -86,12 +82,13 @@ public final class SvcVcLink {
                     var groups = VoicechatIntegration.groupSnapshot();
                     var members = VoicechatIntegration.snapshot();
                     context.getSource().sendSystemMessage(Component.literal(
-                            "SVC groups detected: " + groups.size() + "; tracked players: " + members.size()));
+                            platform.label + " participants by SVC group (" + groups.size() + "):"));
                     groups.values().stream()
                             .sorted(java.util.Comparator.comparing(info -> info.id().toString()))
                             .forEach(info -> {
                                 long count = members.values().stream().filter(info.id()::equals).count();
-                                String line = info.id() + " | " + info.name() + " | members=" + count
+                                String line = info.id() + " | " + info.name() + " | Minecraft=" + count
+                                        + " | " + platform.label + "=" + platform.select(presence.participants(info.id())).size()
                                         + " | passwordProtected=" + info.passwordProtected()
                                         + " | hidden=" + info.hidden() + " | persistent=" + info.persistent()
                                         + " | type=" + info.type();
@@ -104,11 +101,10 @@ public final class SvcVcLink {
     private LiteralArgumentBuilder<CommandSourceStack> fluxerCommands() {
         var setup = new FluxerCommands(CONFIG_PATH,this::reloadFluxer,
                 () -> fluxer == null ? java.util.List.of() : fluxer.readyIds());
-        return Commands.literal("fluxer").requires(ServerPlatform.ADMIN)
-                .executes(context -> providerHelp(context.getSource(), "fluxer"))
-                .then(setup.bots())
-                .then(setup.config())
-                .then(Commands.literal("sync").executes(context -> {
+        return providerCommands(Platform.FLUXER)
+                .then(setup.bots().requires(ServerPlatform.ADMIN))
+                .then(setup.config().requires(ServerPlatform.ADMIN))
+                .then(Commands.literal("sync").requires(ServerPlatform.ADMIN).executes(context -> {
                     var bridge = fluxer;
                     if (bridge == null) {
                         context.getSource().sendFailure(Component.literal("Fluxer is disabled."));
@@ -118,29 +114,36 @@ public final class SvcVcLink {
                     context.getSource().sendSystemMessage(Component.literal("Fluxer channel synchronization requested."));
                     return 1;
                 }))
-                .then(Commands.literal("status").executes(context -> {
+                .then(Commands.literal("status").requires(ServerPlatform.ADMIN).executes(context -> {
                     context.getSource().sendSystemMessage(Component.literal(fluxer == null ? "Fluxer disabled" : fluxer.status()));
                     return 1;
                 }))
-                .then(Commands.literal("reload").executes(context -> {
+                .then(Commands.literal("reload").requires(ServerPlatform.ADMIN).executes(context -> {
                     if (!reloadFluxer()) { context.getSource().sendFailure(Component.literal("Check svcvclink.json")); return 0; }
                     context.getSource().sendSystemMessage(Component.literal("Fluxer configuration reloaded."));
                     return 1;
                 }));
     }
 
-    private static int providerHelp(CommandSourceStack source, String provider) {
-        source.sendSystemMessage(Component.literal("/svcvc " + provider + " <config | bot | status | sync | reload>"));
+    private LiteralArgumentBuilder<CommandSourceStack> providerCommands(Platform platform) {
+        return Commands.literal(platform.key)
+                .executes(context -> providerHelp(context.getSource(), platform))
+                .then(participantCommands(platform));
+    }
+
+    private static int providerHelp(CommandSourceStack source, Platform platform) {
+        String options = ServerPlatform.ADMIN.test(source)
+                ? "<bot | config | participants [groups | settings] | reload | status | sync>" : "participants";
+        source.sendSystemMessage(Component.literal("/svcvc " + platform.key + " " + options));
         return Command.SINGLE_SUCCESS;
     }
 
     private LiteralArgumentBuilder<CommandSourceStack> discordCommands() {
-        return Commands.literal("discord").requires(ServerPlatform.ADMIN)
-                .executes(context -> providerHelp(context.getSource(), "discord"))
+        return providerCommands(Platform.DISCORD)
                 .then(BotCommands.create(this::reloadBots, () -> bots == null ? java.util.List.of() : bots.botUserIds())
                         .requires(ServerPlatform.ADMIN))
                 .then(ConfigCommands.create(this::reloadBots, this::scheduleAutomaticSync).requires(ServerPlatform.ADMIN))
-                .then(Commands.literal("reload").executes(context -> {
+                .then(Commands.literal("reload").requires(ServerPlatform.ADMIN).executes(context -> {
                     if (!reloadDiscord()) {
                         context.getSource().sendFailure(Component.literal("Discord reload failed; check svcvclink.json."));
                         return 0;
@@ -213,11 +216,11 @@ public final class SvcVcLink {
         DiscordBotManager manager = bots;
         var flux = fluxer;
         boolean discordEnabled = BridgeConfig.settings().enabled && manager != null;
-        String service = flux == null ? "Discord" : discordEnabled ? "Discord / Fluxer" : "Fluxer";
+        var settings = BridgeConfig.settings();
         if (!discordEnabled && flux == null) {
             inboundAudio.updateParticipants(java.util.Map.of());
             presence.clear();
-            presenceAvailable = false;
+            discordAvailable = false;
             presenceInitialized = false;
             updateVirtualMembers(server, java.util.Map.of());
             clearPresenceBars(server);
@@ -227,8 +230,8 @@ public final class SvcVcLink {
         try {
             var current = discordEnabled ? manager.participantsForGroups(activeGuildId, mappedChannels)
                     : java.util.Optional.of(java.util.Map.<java.util.UUID,java.util.List<DiscordPresenceTracker.Participant>>of());
-            presenceAvailable = current.isPresent() || flux != null;
-            if (presenceAvailable) {
+            discordAvailable = discordEnabled && current.isPresent();
+            if (discordAvailable || flux != null) {
                 var combined = new java.util.HashMap<>(current.orElse(java.util.Map.of()));
                 inboundAudio.updateParticipants(combined);
                 if (flux != null) {
@@ -242,41 +245,51 @@ public final class SvcVcLink {
                     flux.playerNames = java.util.Map.copyOf(names);
                 }
                 var changes = presence.update(combined);
-                if (presenceInitialized && BridgeConfig.settings().messages) {
-                    for (var change : changes) {
-                        if (!change.joined().isEmpty()) sendPresenceNotice(server, membership, change.groupId(),
-                                service + ": " + DiscordPresenceTracker.names(change.joined(), 4) + " joined your group's call.");
-                        if (!change.left().isEmpty()) sendPresenceNotice(server, membership, change.groupId(),
-                                service + ": " + DiscordPresenceTracker.names(change.left(), 4) + " left your group's call.");
+                if (presenceInitialized) {
+                    for (Platform platform : Platform.values()) {
+                        if (!settings.display(platform).messages) continue;
+                        for (var change : changes) {
+                            var joined = platform.select(change.joined());
+                            var left = platform.select(change.left());
+                            if (!joined.isEmpty()) sendPresenceNotice(server, membership, change.groupId(),
+                                    platform.label + ": " + DiscordPresenceTracker.names(joined, 4) + " joined your group's call.");
+                            if (!left.isEmpty()) sendPresenceNotice(server, membership, change.groupId(),
+                                    platform.label + ": " + DiscordPresenceTracker.names(left, 4) + " left your group's call.");
+                        }
                     }
                 }
                 presenceInitialized = true;
             }
         } catch (RuntimeException exception) {
-            presenceAvailable = false;
+            discordAvailable = false;
             if (server.getTickCount() - lastPresenceWarningTick >= 600) {
                 lastPresenceWarningTick = server.getTickCount();
-                System.err.println("[SVC-VC Link] Discord presence cache unavailable; retaining the previous roster.");
+                System.err.println("[SVC-VC Link] Voice presence cache unavailable; retaining the previous roster.");
             }
         }
-        updateVirtualMembers(server, BridgeConfig.settings().groupList ? membership : java.util.Map.of());
-        if (!BridgeConfig.settings().actionBar) { clearPresenceBars(server); return; }
+        updateVirtualMembers(server, membership);
+        boolean showDiscord = discordEnabled && settings.display(Platform.DISCORD).actionBar;
+        boolean showFluxer = flux != null && settings.display(Platform.FLUXER).actionBar;
+        if (!showDiscord && !showFluxer) { clearPresenceBars(server); return; }
         java.util.Set<java.util.UUID> recipients = new java.util.HashSet<>();
         long now = System.nanoTime();
         membership.forEach((playerId, groupId) -> {
             var player = server.getPlayerList().getPlayer(playerId);
             if (player == null) return;
-            String message;
-            if (!presenceAvailable) message = service + ": connection unavailable";
-            else if (flux == null && !mappedChannels.containsKey(groupId)) message = "Discord: connecting group...";
-            else {
-                var people = presence.participants(groupId);
-                var speakers = presence.speakers(groupId, now);
-                message = people.isEmpty() ? service + ": no participants" : service + " (" + people.size() + "): "
+            var lines = new java.util.ArrayList<String>();
+            for (Platform platform : Platform.values()) {
+                if (!(platform == Platform.DISCORD ? showDiscord : showFluxer)) continue;
+                if (platform == Platform.DISCORD ? !discordAvailable : !flux.hasSnapshot()) {
+                    lines.add(platform.label + ": connection unavailable");
+                    continue;
+                }
+                var people = platform.select(presence.participants(groupId));
+                var speakers = platform.select(presence.speakers(groupId, now));
+                lines.add(people.isEmpty() ? platform.label + ": no participants" : platform.label + " (" + people.size() + "): "
                         + DiscordPresenceTracker.names(people, 2)
-                        + (speakers.isEmpty() ? "" : " | Speaking: " + DiscordPresenceTracker.names(speakers, 1));
+                        + (speakers.isEmpty() ? "" : " | Speaking: " + DiscordPresenceTracker.names(speakers, 1)));
             }
-            player.sendSystemMessage(Component.literal(message), true);
+            player.sendSystemMessage(Component.literal(String.join(" | ", lines)), true);
             recipients.add(playerId);
         });
         for (java.util.UUID previous : presenceBarRecipients) {
@@ -313,7 +326,10 @@ public final class SvcVcLink {
         if (packets == null) return;
         java.util.Set<java.util.UUID> realIds = new java.util.HashSet<>();
         server.getPlayerList().getPlayers().forEach(player -> realIds.add(player.getUUID()));
-        for (var update : virtualRoster.changes(membership, presence.snapshot(), realIds)) {
+        var settings = BridgeConfig.settings();
+        var visible = new java.util.HashMap<>(presence.snapshot());
+        visible.replaceAll((group, people) -> people.stream().filter(p -> settings.display(p.platform()).groupList).toList());
+        for (var update : virtualRoster.changes(membership, visible, realIds)) {
             var player = server.getPlayerList().getPlayer(update.recipient());
             if (player == null) { virtualRoster.forget(update.recipient()); continue; }
             try {
@@ -356,6 +372,7 @@ public final class SvcVcLink {
     private synchronized boolean reloadFluxer() {
         try {
             var config = FluxerConfig.load(CONFIG_PATH);
+            BridgeConfig.reloadPresence(CONFIG_PATH);
             if (fluxer != null) fluxer.close();
             fluxer = config.enabled ? new FluxerBridge(CONFIG_PATH, config, presence) : null;
             if (fluxer != null) {
@@ -535,7 +552,7 @@ public final class SvcVcLink {
         // With Fluxer running, let the next roster tick update the combined list in place.
         if (fluxer == null) {
             presence.clear();
-            presenceAvailable = false;
+            discordAvailable = false;
             if (runningServer != null) {
                 updateVirtualMembers(runningServer, java.util.Map.of());
                 clearPresenceBars(runningServer);
@@ -551,6 +568,7 @@ public final class SvcVcLink {
         }
         if (bots != null) bots.close();
         bots = null;
+        discordAvailable = false;
         rememberMappedChannels(data);
         lastSyncFingerprint = "";
         channelPlanner.clear();
@@ -587,7 +605,7 @@ public final class SvcVcLink {
         if (bots != null) { bots.close(); bots = null; }
         inboundAudio.close();
         presence.clear();
-        presenceAvailable = false;
+        discordAvailable = false;
         clearPresenceBars(server);
         updateVirtualMembers(server, java.util.Map.of());
         virtualRoster.clear();

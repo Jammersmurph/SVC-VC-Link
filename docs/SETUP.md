@@ -171,18 +171,18 @@ before auto-sync proceeds. More bots are optional; start small and expand as nee
 Prefer the native group list without action-bar text? Run:
 
 ```text
-/svcvc participants settings actionBar false
+/svcvc discord participants settings actionBar false
 ```
 
 Other independent display toggles:
 
 ```text
-/svcvc participants settings messages false
-/svcvc participants settings groupList true
+/svcvc discord participants settings messages false
+/svcvc discord participants settings groupList true
 ```
 
 These control join/leave chat notices and native Discord roster entries respectively.
-They do not disable the audio bridge. Players can also use `/svcvc participants`
+They do not disable the audio bridge. Players can also use `/svcvc discord participants`
 to list the humans in their own group's Discord call.
 
 ## Troubleshooting

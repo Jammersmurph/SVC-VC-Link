@@ -127,7 +127,7 @@ of existing channels. Removing access does not forcibly disconnect existing list
 
 - JDA gateway sessions start from the token pool.
 - `/svcvc discord status` reports gateway readiness and group/identity counts.
-- `/svcvc participants groups` reports observed SVC groups.
+- `/svcvc discord participants groups` reports observed SVC groups.
 - `/svcvc discord sync` manually reconciles private Discord channels against the live Minecraft group-to-bot assignment snapshot.
 - Channel mappings are persisted so the mod can recover ownership and delete only channels it created.
 - On existing channels, permissions are reconciled from the currently assigned bot identities; no human Discord account linking or persisted member list is needed.
@@ -155,7 +155,7 @@ A change to the mod JAR requires restarting the Minecraft server. Apply Discord 
 
 ## Server-only Discord presence
 
-Players in an SVC group can run `/svcvc participants` without operator
+Players in an SVC group can run `/svcvc discord participants` without operator
 permission. It lists human Discord participants in **their own group's** mapped
 voice channel, including recent speakers. There is no command argument for
 viewing another group's roster. All administrative commands remain level 3.
@@ -166,16 +166,15 @@ excluded. Names are sanitized before display; unavailable gateways are reported
 as unavailable rather than treated as everyone leaving. Speaking indicators
 expire after one second without audible speech.
 
-Operators can toggle these shared settings for both platforms without a restart:
+Operators can toggle these Discord settings without a restart:
 
 ```text
-/svcvc participants settings messages false
-/svcvc participants settings actionBar false
-/svcvc participants settings groupList true
+/svcvc discord participants settings messages false
+/svcvc discord participants settings actionBar false
+/svcvc discord participants settings groupList true
 ```
 
-The corresponding JSON keys are `presence.messages`,
-`presence.actionBar`, and `presence.groupList` (all default true).
+These overrides are saved in `presence.discord`. The top-level `presence` flags provide defaults for both platforms.
 Disable the action bar if another mod uses the same display area.
 
 The native-list adapter sends SVC's existing player-state packets

@@ -316,6 +316,7 @@ final class FluxerBridge implements AutoCloseable {
     }
 
     Map<UUID,List<DiscordPresenceTracker.Participant>> participants() { return people; }
+    boolean hasSnapshot() { return haveSnapshot && !closed; }
     boolean retain(UUID id) { return people.containsKey(id); }
 
     void send(UUID player, UUID group, byte[] opus) {

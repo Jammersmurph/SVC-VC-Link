@@ -52,9 +52,8 @@ def publish():
              "- **Bukkit:** Paper, Purpur, Spigot and Folia. Install in `plugins/`.\n"
              "- **NeoForge** or **Forge:** choose your loader's JAR and install in `mods/`.\n"
              "- **Fabric:** one JAR for all listed versions. Install in `mods/` with matching Fabric API.\n\n"
-             "Commands now start with `/svcvc discord`, `/svcvc fluxer` or `/svcvc participants`. "
-             "Each platform has its own bot, config, status, sync and reload commands. "
-             "Shared group and display controls are under `/svcvc participants groups` and `/svcvc participants settings`.\n\n"
+             "Use `/svcvc discord participants` or `/svcvc fluxer participants` to see callers in your group. "
+             "Each platform has its own participant display settings, bot, config, status, sync and reload commands.\n\n"
              "Operators can add bots in game with `/svcvc discord bot add <token>` or "
              "`/svcvc fluxer bot add <token>`. Command history and logs can retain tokens. "
              "Use the private configuration file to avoid this exposure.")

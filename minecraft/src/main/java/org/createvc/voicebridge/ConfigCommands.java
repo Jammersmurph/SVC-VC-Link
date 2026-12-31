@@ -111,12 +111,12 @@ public final class ConfigCommands {
         return roles.then(Commands.literal("clear").executes(context -> editor.edit(context.getSource(), "clear", null)));
     }
 
-    static LiteralArgumentBuilder<CommandSourceStack> presenceSettings() {
+    static LiteralArgumentBuilder<CommandSourceStack> presenceSettings(DiscordPresenceTracker.Platform platform) {
         var command = Commands.literal("settings").requires(ServerPlatform.ADMIN).executes(context -> {
-            var settings = BridgeConfig.settings();
-            context.getSource().sendSystemMessage(Component.literal("Shared voice display: messages=" + settings.messages
+            var settings = BridgeConfig.settings().display(platform);
+            context.getSource().sendSystemMessage(Component.literal(platform.label + " voice display: messages=" + settings.messages
                     + "; actionBar=" + settings.actionBar + "; groupList=" + settings.groupList
-                    + ". /svcvc participants settings <messages | actionBar | groupList> <true|false>"));
+                    + ". /svcvc " + platform.key + " participants settings <messages | actionBar | groupList> <true|false>"));
             return 1;
         });
         for (String setting : new String[]{"messages", "actionBar", "groupList"}) {
@@ -124,11 +124,11 @@ public final class ConfigCommands {
                     .executes(context -> {
                         boolean value = BoolArgumentType.getBool(context, "value");
                         try {
-                            BridgeConfig.setPresence(DiscordTokenConfig.path(), setting, value);
+                            BridgeConfig.setPresence(DiscordTokenConfig.path(), platform, setting, value);
                         } catch (IOException | RuntimeException exception) {
                             return failure(context.getSource(), "Could not save presence settings; check file permissions.");
                         }
-                        context.getSource().sendSystemMessage(Component.literal(setting + "=" + value + " saved for both platforms."));
+                        context.getSource().sendSystemMessage(Component.literal(platform.label + " " + setting + "=" + value + " saved."));
                         return 1;
                     })));
         }

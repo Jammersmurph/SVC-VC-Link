@@ -47,7 +47,7 @@ In 0.2.2 and later, each limit accepts a positive integer above or below 30. Use
 
 ## Platform commands (0.2.2+)
 
-Operators can use the same commands for either platform. On Bukkit-compatible servers, grant `svcvclink.admin` to delegate operator commands. Players can use `/svcvc participants` without it. Omit `/` in the server console.
+Operators can use the same commands for either platform. On Bukkit-compatible servers, grant `svcvclink.admin` to delegate operator commands. Players can use either platform’s participant list without it. Omit `/` in the server console.
 
 | Task | Discord | Fluxer |
 | --- | --- | --- |
@@ -63,9 +63,13 @@ Each platform has its own reload command. Setting a Fluxer instance remains cons
 
 ### Participants
 
-- `/svcvc participants` lists people in your group's connected calls.
-- `/svcvc participants groups` lists SVC groups for operators.
-- `/svcvc participants settings` shows shared display settings. Operators can change them with `/svcvc participants settings <messages | actionBar | groupList> <true | false>`.
+| Task | Discord | Fluxer |
+| --- | --- | --- |
+| List callers in your SVC group | `/svcvc discord participants` | `/svcvc fluxer participants` |
+| Count callers by group (operator) | `/svcvc discord participants groups` | `/svcvc fluxer participants groups` |
+| Show display settings (operator) | `/svcvc discord participants settings` | `/svcvc fluxer participants settings` |
+
+Append `messages`, `actionBar` or `groupList` and `true` or `false` to the settings command. For example, `/svcvc fluxer participants settings actionBar false` hides Fluxer’s action bar text while leaving Discord unchanged. Each platform inherits the existing `presence` defaults until you save its own settings under `presence.fluxer` or `presence.discord`.
 
 In-game operators (level 3+, or `svcvclink.admin` on Bukkit) and the local server console can add bots:
 
