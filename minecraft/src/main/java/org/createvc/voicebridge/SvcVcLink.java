@@ -14,7 +14,9 @@ import org.createvc.voicebridge.DiscordPresenceTracker.Platform;
 /** Server-only SVC bridge for Discord and Fluxer. */
 public final class SvcVcLink {
     public static final String MOD_ID = "svcvclink";
-    private DiscordBotManager bots;
+    private volatile DiscordBotManager bots;
+    private final PersonalSessions sessions = new PersonalSessions();
+    private final PlayerCommands players = new PlayerCommands(this);
     private GroupIdentityCoordinator identities;
     private final GroupChannelPlanner channelPlanner = new GroupChannelPlanner();
     private final DiscordToMinecraftAudioBridge inboundAudio = new DiscordToMinecraftAudioBridge();
@@ -45,7 +47,7 @@ public final class SvcVcLink {
     }
 
     void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
-        dispatcher.register(Commands.literal("vc").executes(context -> 0));
+        dispatcher.register(players.tree());
         dispatcher.register(Commands.literal("svcvc").requires(ServerPlatform.ADMIN)
                 .then(discordCommands())
                 .then(fluxerCommands())
@@ -58,27 +60,7 @@ public final class SvcVcLink {
     private LiteralArgumentBuilder<CommandSourceStack> participantCommands(Platform platform) {
         return Commands.literal("participants")
                 .then(ConfigCommands.presenceSettings(platform))
-                .executes(context -> {
-                    var source = context.getSource();
-                    var player = source.getPlayerOrException();
-                    java.util.UUID groupId = VoicechatIntegration.snapshot().get(player.getUUID());
-                    if (groupId == null) {
-                        source.sendFailure(Component.literal("Join an SVC group to see its external participants."));
-                        return 0;
-                    }
-                    boolean available = platform == Platform.FLUXER ? fluxer != null && fluxer.hasSnapshot()
-                            : bots != null && discordAvailable;
-                    if (!available) {
-                        source.sendFailure(Component.literal(platform.label + " voice presence is unavailable."));
-                        return 0;
-                    }
-                    var participants = platform.select(presence.participants(groupId));
-                    var speaking = presence.speakers(groupId, System.nanoTime());
-                    source.sendSystemMessage(Component.literal(platform.label + " participants in your group: " + participants.size()));
-                    participants.forEach(person -> source.sendSystemMessage(Component.literal("- " + person.name()
-                            + (speaking.contains(person) ? " (speaking)" : ""))));
-                    return 1;
-                })
+                .executes(context -> participants(context.getSource(), platform))
                 .then(Commands.literal("groups").requires(ServerPlatform.ADMIN).executes(context -> {
                     var groups = VoicechatIntegration.groupSnapshot();
                     var members = VoicechatIntegration.snapshot();
@@ -97,6 +79,22 @@ public final class SvcVcLink {
                             });
                     return Command.SINGLE_SUCCESS;
                 }));
+    }
+
+    private int participants(CommandSourceStack source, Platform platform)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        var player = source.getPlayerOrException();
+        var groupId = VoicechatIntegration.snapshot().get(player.getUUID());
+        if (groupId == null) return PlayerCommands.fail(source, "Join an SVC group to see its external participants.");
+        boolean available = platform == Platform.FLUXER ? fluxer != null && fluxer.hasSnapshot()
+                : bots != null && discordAvailable;
+        if (!available) return PlayerCommands.fail(source, platform.label + " voice presence is unavailable.");
+        var participants = platform.select(presence.participants(groupId));
+        var speaking = presence.speakers(groupId, System.nanoTime());
+        PlayerCommands.reply(source, platform.label + " participants in your group: " + participants.size());
+        participants.forEach(person -> PlayerCommands.reply(source, "- " + person.name()
+                + (speaking.contains(person) ? " (speaking)" : "")));
+        return 1;
     }
 
     private LiteralArgumentBuilder<CommandSourceStack> fluxerCommands() {
@@ -161,7 +159,7 @@ public final class SvcVcLink {
                         }
                         var identityState = identitySnapshot();
                         DiscordGroupSynchronizer.synchronize(guild, data, identityState,
-                                VoicechatIntegration.groupSnapshot(),
+                                sessions.groups(Platform.DISCORD),
                                 bots.botUserIds(), result -> {
                                     logSyncResult("Manual", result);
                                     synchronizeBotVoiceAssignments();
@@ -201,6 +199,104 @@ public final class SvcVcLink {
                 }));
     }
 
+    de.maxhenkel.voicechat.api.VoicechatServerApi voiceApi() { return voiceApi; }
+    boolean hasSession(java.util.UUID player) { return sessions.get(player) != null; }
+    boolean occupied(java.util.UUID group) {
+        return VoicechatIntegration.snapshot().containsValue(group) || retainGroupForExternalCall(group);
+    }
+
+    int personalCommand(CommandSourceStack source, Platform platform, String action, String account)
+            throws com.mojang.brigadier.exceptions.CommandSyntaxException {
+        var player = source.getPlayerOrException();
+        var id = player.getUUID();
+        var current = sessions.get(id);
+        if (action.equals("participants")) return participants(source, platform);
+        if (action.equals("whisper")) {
+            if (current == null) return PlayerCommands.fail(source, "Start a personal voice session first.");
+            return PlayerCommands.reply(source, current.toggle() ? "Whispering enabled." : "Whispering disabled.");
+        }
+        if (action.equals("status")) return PlayerCommands.reply(source, platform.label + ": "
+                + (current == null || current.platform != platform ? "no personal session."
+                : (current.ready ? "join " : "preparing ") + current.name));
+        if (current != null && current.platform != platform)
+            return PlayerCommands.fail(source, "Stop your current microphone first: /vc " + current.platform.key + " stop");
+        if (action.equals("stop")) {
+            if (current == null) return PlayerCommands.fail(source, "No personal session to stop.");
+            stopSession(current);
+            return PlayerCommands.reply(source, "Stopped your " + platform.label + " voice session.");
+        }
+        if (account == null && current != null) account = current.account;
+        if (!FluxerConfig.id(account) || (platform == Platform.DISCORD && account.length() < 17))
+            return PlayerCommands.fail(source, "Use /vc " + platform.key + " start <your numeric " + platform.label + " user ID>.");
+        var api = voiceApi;
+        var connection = api == null ? null : api.getConnectionOf(id);
+        if (connection == null) return PlayerCommands.fail(source, "Simple Voice Chat is unavailable.");
+        if (connection.isInstalled()) return PlayerCommands.fail(source, "Use your installed Simple Voice Chat client.");
+        var flux = fluxer;
+        int capacity = platform == Platform.DISCORD ? (bots == null ? 0 : bots.guildVisibleClients(activeGuildId))
+                : (flux == null || !flux.hasSnapshot() ? 0 : flux.capacity());
+        var members = sessions.members(platform);
+        members.remove(id);
+        if (capacity <= members.size()) return PlayerCommands.fail(source, "No available " + platform.label + " bot.");
+        if (current != null) sessions.stop(current);
+        try {
+            var session = new PersonalSession(sessions, api, connection, ServerPlatform.playerName(player), platform, account,
+                    frame -> sendPersonal(id, platform, frame));
+            sessions.add(session);
+            scheduleAutomaticSync();
+            return PlayerCommands.reply(source, "Preparing " + platform.label + " channel: " + session.name);
+        } catch (RuntimeException | LinkageError unavailable) {
+            return PlayerCommands.fail(source, "Unable to register a personal microphone with Simple Voice Chat.");
+        }
+    }
+
+    private void sendPersonal(java.util.UUID player, Platform platform, byte[] frame) {
+        var session = sessions.get(player);
+        if (session == null || session.platform != platform) return;
+        if (platform == Platform.FLUXER) {
+            var flux = fluxer;
+            if (flux != null) flux.sendPersonal(session, frame);
+        } else {
+            var manager = bots;
+            int slot = audioSlots.getOrDefault(player, -1);
+            if (manager != null && manager.inRoom(slot, activeGuildId, mappedChannels.get(session.room), session.account))
+                manager.forwardMinecraftAudio(slot, frame);
+        }
+    }
+
+    private void stopSession(PersonalSession session) {
+        sessions.stop(session);
+        var connection = voiceApi == null ? null : voiceApi.getConnectionOf(session.player);
+        if (connection != null && !connection.isInstalled() && connection.getGroup() != null) connection.setGroup(null);
+        scheduleAutomaticSync();
+    }
+
+    private void checkSessions(MinecraftServer server) {
+        for (var session : sessions.all()) {
+            var player = server.getPlayerList().getPlayer(session.player);
+            if (player == null) { stopSession(session); continue; }
+            boolean connected = session.platform == Platform.FLUXER ? fluxer != null && fluxer.ready(session)
+                    : bots != null && bots.inRoom(audioSlots.getOrDefault(session.player, -1),
+                            activeGuildId, mappedChannels.get(session.room), null);
+            if (connected && !session.ready) {
+                session.ready = true;
+                session.waitingSince = System.nanoTime();
+                player.sendSystemMessage(Component.literal("Join " + session.name + " on " + session.platform.label + "."));
+            }
+            boolean joined = connected && (session.platform == Platform.FLUXER ? fluxer.joined(session)
+                    : bots.inRoom(audioSlots.getOrDefault(session.player, -1), activeGuildId,
+                            mappedChannels.get(session.room), session.account));
+            if (joined) session.waitingSince = System.nanoTime();
+            if (session.failed || System.nanoTime() - session.waitingSince > 60_000_000_000L) {
+                stopSession(session);
+                player.sendSystemMessage(Component.literal("Voice session ended. Check your account ID and server membership."));
+            } else if (!connected && session.platform == Platform.DISCORD && server.getTickCount() % 200 == 0) {
+                discordVoiceRevision.incrementAndGet();
+                scheduleAutomaticSync();
+            }
+        }
+    }
+
     /** Cache-only roster polling once per second; all player messages stay on the server thread. */
     void onServerTick(MinecraftServer server) {
         // Drain a snapshot: callbacks can queue further work for the following tick.
@@ -213,6 +309,7 @@ public final class SvcVcLink {
             }
         }
         if (server.getTickCount() % 20 != 0) return;
+        checkSessions(server);
         DiscordBotManager manager = bots;
         var flux = fluxer;
         boolean discordEnabled = BridgeConfig.settings().enabled && manager != null;
@@ -238,7 +335,7 @@ public final class SvcVcLink {
                     flux.participants().forEach((group, people) -> combined.merge(group, people,
                             (left, right) -> java.util.stream.Stream.concat(left.stream(),right.stream()).toList()));
                     var names = new java.util.HashMap<java.util.UUID,String>();
-                    membership.keySet().forEach(id -> {
+                    sessions.members(Platform.FLUXER).keySet().forEach(id -> {
                         var player = server.getPlayerList().getPlayer(id);
                         if (player != null) names.put(id,ServerPlatform.playerName(player));
                     });
@@ -374,7 +471,8 @@ public final class SvcVcLink {
             var config = FluxerConfig.load(CONFIG_PATH);
             BridgeConfig.reloadPresence(CONFIG_PATH);
             if (fluxer != null) fluxer.close();
-            fluxer = config.enabled ? new FluxerBridge(CONFIG_PATH, config, presence) : null;
+            sessions.clear(Platform.FLUXER);
+            fluxer = config.enabled ? new FluxerBridge(CONFIG_PATH, config, presence, sessions) : null;
             if (fluxer != null) {
                 fluxer.setApi(voiceApi);
                 fluxer.start();
@@ -388,6 +486,10 @@ public final class SvcVcLink {
 
 
     private void onVoicechatServerApi(de.maxhenkel.voicechat.api.VoicechatServerApi api) {
+        if (api == null) {
+            sessions.clear(null);
+            players.clear();
+        }
         if (api != null) {
             if (SvcGroupPersistence.isAvailable()) System.out.println("[SVC-VC Link] SVC group persistence adapter verified.");
             else System.err.println("[SVC-VC Link] SVC group persistence adapter is unavailable; Discord-only group retention will not work.");
@@ -449,7 +551,9 @@ public final class SvcVcLink {
                                 + " to its assigned group voice channel.");
                     }
                     boolean receivesGroupAudio = receiverSlotByGroup.getOrDefault(groupId, -1) == slot;
-                    manager.setReceivingHandler(slot, data.guildId, receivesGroupAudio
+                    var personal = sessions.room(groupId);
+                    manager.setReceivingHandler(slot, data.guildId, personal != null
+                            ? personalReceiver(manager, slot, data.guildId, channelId, personal) : receivesGroupAudio
                             ? new DiscordAudioReceiveHandler(groupId, inboundAudio,
                                     userId -> presence.markSpeaking(groupId, userId, System.nanoTime())) : null);
                 }
@@ -457,6 +561,17 @@ public final class SvcVcLink {
         } catch (IOException exception) {
             System.err.println("[SVC-VC Link] Could not load channel mappings for bot voice assignment.");
         }
+    }
+
+    private static net.dv8tion.jda.api.audio.AudioReceiveHandler personalReceiver(DiscordBotManager manager,
+            int slot, String guild, String channel, PersonalSession session) {
+        return new net.dv8tion.jda.api.audio.AudioReceiveHandler() {
+            @Override public boolean canReceiveUser() { return true; }
+            @Override public void handleUserAudio(net.dv8tion.jda.api.audio.UserAudio audio) {
+                if (!audio.getUser().isBot() && manager.inRoom(slot, guild, channel, session.account))
+                    session.discord(audio.getUser().getId(), audio.getAudioData(1));
+            }
+        };
     }
 
     private void scheduleAutomaticSync() {
@@ -480,7 +595,7 @@ public final class SvcVcLink {
             var guild = manager.coordinatorGuild(data.guildId);
             if (guild == null) return;
             var state = identitySnapshot();
-            var groups = VoicechatIntegration.groupSnapshot();
+            var groups = sessions.groups(Platform.DISCORD);
             String fingerprint = data.guildId + "|" + data.categoryId + "|" + botIds + "|" + state.assignments()
                     + "|" + groups + "|" + data.privateGroupRoleIds + "|" + discordVoiceRevision.get();
             if (fingerprint.equals(lastSyncFingerprint)) return;
@@ -512,7 +627,7 @@ public final class SvcVcLink {
     }
 
     private synchronized GroupIdentityCoordinator.Snapshot identitySnapshot() {
-        var members = VoicechatIntegration.snapshot();
+        var members = sessions.members(Platform.DISCORD);
         if (identities == null) return new GroupIdentityCoordinator.Snapshot(
                 java.util.List.of(), members.size(), new java.util.HashSet<>(members.values()).size());
         GroupIdentityCoordinator.Snapshot snapshot = identities.reconcile(members);
@@ -530,12 +645,14 @@ public final class SvcVcLink {
         if (connection == null || connection.getPlayer() == null) return;
         if (event.getPacket().isWhispering()) return;
         var player = connection.getPlayer().getUuid();
+        if (hasSession(player) || connection.getGroup() == null) return;
         var flux = fluxer;
         if (flux != null && connection.getGroup() != null)
             flux.send(player, connection.getGroup().getId(), event.getPacket().getOpusEncodedData());
         Integer slot = audioSlots.get(player);
         DiscordBotManager manager = bots;
-        if (slot == null || manager == null) return;
+        if (slot == null || manager == null || !manager.inRoom(slot, activeGuildId,
+                mappedChannels.get(connection.getGroup().getId()), null)) return;
         byte[] opus = event.getPacket().getOpusEncodedData();
         if (opus != null && opus.length > 0) manager.forwardMinecraftAudio(slot, opus);
     }
@@ -559,6 +676,7 @@ public final class SvcVcLink {
             }
         }
         presenceInitialized = false;
+        sessions.clear(Platform.DISCORD);
         identities = null;
         audioSlots = java.util.Map.of();
         if (!BridgeConfig.settings().enabled) {
@@ -597,6 +715,8 @@ public final class SvcVcLink {
     }
 
     synchronized void onServerStopping(MinecraftServer server) {
+        sessions.clear(null);
+        players.clear();
         runningServer = null;
         VoicechatIntegration.setGroupEventScheduler(ignored -> {});
         afterVoiceEvents.clear();

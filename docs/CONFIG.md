@@ -47,7 +47,31 @@ In 0.2.2 and later, each limit accepts a positive integer above or below 20. Use
 
 ## Platform commands (0.2.2+)
 
-All `/svcvc` commands, including participant lists, require operator access (level 3+ on modded servers, OP on Bukkit-compatible servers). Granting `svcvclink.admin` alone does not authorize a non-OP. `/vc` is reserved and performs no action. Omit `/` in the server console.
+### Player commands (0.3.0 preview)
+
+Run `/vc` or `/vc help` for usage. Group commands use Simple Voice Chat’s own groups.
+
+| Command | Purpose |
+|---|---|
+| `/vc group list` | Show visible groups and their numeric IDs for this server run. |
+| `/vc group create <name> [password] [normal\|open\|isolated] [persistent]` | Create and join a group. Defaults: no password, normal, temporary. |
+| `/vc group join <id> [password]` | Join a listed group. Leave the current group first. |
+| `/vc group info` | Show the current group and its Minecraft members. |
+| `/vc group leave` | Leave the current group. |
+| `/vc group remove <id>` | The creator or an OP can remove an empty persistent group. Other plugins’ groups require an OP. |
+| `/vc <discord\|fluxer> participants` | List callers in your group on that platform. |
+| `/vc <discord\|fluxer> start <userId>` | Start a personal microphone and headphones for a player without the client mod. |
+| `/vc <discord\|fluxer> status` | Show your session and channel name. |
+| `/vc <discord\|fluxer> stop` | End the personal session and leave the group. |
+| `/vc whisper` or `/vc togglewhisper` | Toggle whispering for the personal microphone. |
+
+Example: `/vc group create "Build crew" "" isolated true`. Quote names or passwords containing spaces. `""` skips the password. **Minecraft command history and server logs may retain passwords.** The bridge checks protected joins against SVC in memory and never sends the password to either platform. If verification is unavailable, use the SVC client. Persistent groups survive their last member leaving; this does not provide storage across server restarts.
+
+For proximity voice without the client mod, use `/vc discord start <your Discord user ID>` or `/vc fluxer start <your Fluxer user ID>`. Use your own numeric account ID. Join the named channel within one minute of the prompt. The selected account can hear and speak as your player; platform administrators can override channel permissions. Repeat `start` without the ID to restart an active session. Only one personal microphone can control a Minecraft player at a time. Each session uses one existing bot slot on its selected platform. Stop it before switching platforms.
+
+### Operator commands
+
+All `/svcvc` commands, including participant lists, require operator access (level 3+ on modded servers, OP on Bukkit-compatible servers). Granting `svcvclink.admin` alone does not authorize a non-OP. Omit `/` in the server console.
 
 | Task | Discord | Fluxer |
 | --- | --- | --- |

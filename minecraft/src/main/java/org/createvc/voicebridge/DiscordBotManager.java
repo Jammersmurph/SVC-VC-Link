@@ -175,6 +175,19 @@ public final class DiscordBotManager implements AutoCloseable {
         }
     }
 
+    boolean inRoom(int slot, String guildId, String channelId, String onlyUser) {
+        JDA client = clientAt(slot);
+        if (closed || channelId == null || client == null || client.getStatus() != JDA.Status.CONNECTED) return false;
+        Guild guild = client.getGuildById(guildId);
+        if (guild == null || !guild.getAudioManager().isConnected()) return false;
+        var channel = guild.getAudioManager().getConnectedChannel();
+        if (channel == null || !channelId.equals(channel.getId())) return false;
+        if (onlyUser == null) return true;
+        var members = channel.getMembers();
+        return members.size() == 2 && members.contains(guild.getSelfMember())
+                && members.stream().anyMatch(m -> !m.getUser().isBot() && onlyUser.equals(m.getId()));
+    }
+
     /** Guild-local only: do not rename the bot account or affect any other Discord server. */
     public void setPlayerNickname(int slot, String guildId, String playerName) {
         JDA client = clientAt(slot);

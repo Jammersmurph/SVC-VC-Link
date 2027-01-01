@@ -17,14 +17,23 @@ class CommandTreeTest {
         var dispatcher = new CommandDispatcher<CommandSourceStack>();
         new SvcVcLink().registerCommands(dispatcher);
         assertEquals(Set.of("svcvc", "vc"), names(dispatcher.getRoot()));
-        var placeholder = dispatcher.getRoot().getChild("vc");
-        assertTrue(placeholder.getChildren().isEmpty());
-        assertNull(placeholder.getRedirect());
-        assertEquals(0, assertDoesNotThrow(() -> placeholder.getCommand().run(null)));
+        var players = dispatcher.getRoot().getChild("vc");
+        assertTrue(players.canUse(null));
+        assertEquals(Set.of("group","help","whisper","togglewhisper","discord","fluxer"), names(players));
+        assertEquals(Set.of("create","list","join","info","leave","remove"), names(players.getChild("group")));
+        for (String input : Set.of("vc group create \"The Crew\" \"\" isolated true",
+                "vc group create friends", "vc group join 3 \"some words\"", "vc group remove 1",
+                "vc discord start 123456789012345678", "vc fluxer start 123456789012345678", "vc togglewhisper")) {
+            var parse = dispatcher.parse(input, (CommandSourceStack)null);
+            assertFalse(parse.getReader().canRead(), input);
+            assertNotNull(parse.getContext().getCommand(), input);
+        }
         var root = dispatcher.getRoot().getChild("svcvc");
         assertSame(ServerPlatform.ADMIN, root.getRequirement());
         assertEquals(Set.of("discord", "fluxer"), names(root));
         for (String provider : Set.of("discord", "fluxer")) {
+            assertEquals(Set.of("start","stop","status","participants"), names(players.getChild(provider)));
+            assertTrue(names(players.getChild(provider).getChild("participants")).isEmpty());
             var branch = root.getChild(provider);
             assertEquals(Set.of("config", "bot", "status", "sync", "reload", "participants"), names(branch));
             assertEquals(Set.of("groups", "settings"), names(branch.getChild("participants")));

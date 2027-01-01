@@ -16,13 +16,23 @@ final class FluxerPlayback implements AutoCloseable {
     private final PointerByReference decoder;
     private final OpusEncoder encoder;
     final SvcOutput channel;
+    private final java.util.function.Consumer<byte[]> send;
     private int filled;
     private long lastSound;
     private long lastPacket;
     private boolean talking, closed;
 
     FluxerPlayback(SvcOutput channel, OpusEncoder encoder) {
+        this(channel, channel::send, encoder);
+    }
+
+    FluxerPlayback(java.util.function.Consumer<byte[]> send, OpusEncoder encoder) {
+        this(null, send, encoder);
+    }
+
+    private FluxerPlayback(SvcOutput channel, java.util.function.Consumer<byte[]> send, OpusEncoder encoder) {
         this.channel = channel;
+        this.send = send;
         this.encoder = encoder;
         var error = IntBuffer.allocate(1);
         decoder = Opus.INSTANCE.opus_decoder_create(48000, 1, error);
@@ -52,7 +62,7 @@ final class FluxerPlayback implements AutoCloseable {
             if (peak < 32) continue;
             byte[] encoded = encoder.encode(frame);
             if (encoded == null || encoded.length == 0) throw new IllegalStateException("Empty SVC frame");
-            channel.send(encoded);
+            send.accept(encoded);
             talking = true;
             lastSound = now;
             sent++;
@@ -68,7 +78,7 @@ final class FluxerPlayback implements AutoCloseable {
         filled = 0;
         if (!talking) return;
         talking = false;
-        if (!channel.isClosed()) channel.flush();
+        if (channel != null && !channel.isClosed()) channel.flush();
         encoder.resetState();
     }
 
@@ -77,7 +87,7 @@ final class FluxerPlayback implements AutoCloseable {
         closed = true;
         try {
             finish();
-            channel.clearTargets();
+            if (channel != null) channel.clearTargets();
         } finally {
             Opus.INSTANCE.opus_decoder_destroy(decoder);
             encoder.close();

@@ -4,6 +4,7 @@ import com.mojang.brigadier.arguments.*;
 
 /** Minecraft 26.4 requires serializable wrappers when synchronizing the command tree. */
 final class CommandArguments {
+    static final ArgumentType<String> STRING = argument("StringArgument", "string", StringArgumentType.string());
     static final ArgumentType<String> WORD = argument("StringArgument", "word", StringArgumentType.word());
     static final ArgumentType<String> TEXT = argument("StringArgument", "greedyString", StringArgumentType.greedyString());
     static final ArgumentType<Boolean> FLAG = argument("BooleanArgument", "bool", BoolArgumentType.bool());

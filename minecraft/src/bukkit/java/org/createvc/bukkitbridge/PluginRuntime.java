@@ -29,9 +29,8 @@ public final class PluginRuntime implements Runnable, AutoCloseable, TabExecutor
         var command = plugin.getCommand("svcvc");
         command.setExecutor(this);
         command.setTabCompleter(this);
-        var placeholder = plugin.getCommand("vc");
-        placeholder.setExecutor((sender, cmd, alias, args) -> true);
-        placeholder.setTabCompleter((sender, cmd, alias, args) -> List.of());
+        plugin.getCommand("vc").setExecutor(this);
+        plugin.getCommand("vc").setTabCompleter(this);
         bridge.onServerStarted(server);
         service.registerPlugin(new VoicechatIntegration());
         server.scheduler.tick(() -> {
@@ -40,24 +39,24 @@ public final class PluginRuntime implements Runnable, AutoCloseable, TabExecutor
         });
     }
 
-    private static String input(String[] args) {
-        return args.length == 0 ? "svcvc" : "svcvc " + String.join(" ", args);
+    private static String input(Command command, String[] args) {
+        return command.getName() + (args.length == 0 ? "" : " " + String.join(" ", args));
     }
 
     @Override public boolean onCommand(CommandSender sender, Command command, String alias, String[] args) {
         if (sender instanceof org.bukkit.entity.Player)
-            server.scheduler.command(() -> execute(sender, args));
-        else execute(sender, args);
+            server.scheduler.command(() -> execute(sender, command, args));
+        else execute(sender, command, args);
         return true;
     }
 
-    private void execute(CommandSender sender, String[] args) {
+    private void execute(CommandSender sender, Command command, String[] args) {
         var source = new CommandSourceStack(sender, server);
         try {
-            commands.execute(input(args), source);
+            commands.execute(input(command, args), source);
         } catch (CommandSyntaxException invalid) {
             // Brigadier exceptions can contain the original input, including credentials.
-            source.sendFailure(ServerPlatform.Component.literal("Invalid command or insufficient permission. Use /svcvc for help."));
+            source.sendFailure(ServerPlatform.Component.literal("Invalid command or insufficient permission. Use /" + command.getName() + " for help."));
         } catch (RuntimeException | LinkageError failure) {
             source.sendFailure(ServerPlatform.Component.literal("Voice bridge command failed. Check the server configuration."));
             server.plugin.getLogger().warning("Command failed: " + failure.getClass().getSimpleName());
@@ -66,9 +65,10 @@ public final class PluginRuntime implements Runnable, AutoCloseable, TabExecutor
 
     @Override public List<String> onTabComplete(CommandSender sender, Command command, String alias, String[] args) {
         var source = new CommandSourceStack(sender, server);
-        if (!ServerPlatform.isAdmin(source)) return List.of();
-        var parsed = commands.parse(input(args), source);
-        var parent = parsed.getContext().findSuggestionContext(input(args).length()).parent;
+        if (!command.getName().equals("vc") && !ServerPlatform.isAdmin(source)) return List.of();
+        var input = input(command, args);
+        var parsed = commands.parse(input, source);
+        var parent = parsed.getContext().findSuggestionContext(input.length()).parent;
         return commands.getCompletionSuggestions(parsed).join().getList().stream()
                 .map(Suggestion::getText)
                 .filter(text -> parent.getChild(text) == null || parent.getChild(text).canUse(source))

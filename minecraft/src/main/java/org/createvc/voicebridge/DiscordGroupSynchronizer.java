@@ -96,6 +96,8 @@ public final class DiscordGroupSynchronizer {
             String groupKey = entry.getKey().toString();
             List<String> desiredBotIds = new ArrayList<>(entry.getValue().stream().distinct().toList());
             if (!desiredBotIds.contains(coordinatorId)) desiredBotIds.add(coordinatorId);
+            if (group.personalUser() != null) desiredBotIds.add(group.personalUser());
+            List<String> roles = group.personalUser() == null ? config.privateGroupRoleIds : List.of();
             if (desiredBotIds.isEmpty()) { skipped.incrementAndGet(); continue; }
             String existingChannelId = mappings.get(groupKey);
             if (existingChannelId != null) {
@@ -103,7 +105,7 @@ public final class DiscordGroupSynchronizer {
                 pending.incrementAndGet();
                 DiscordChannelManager.synchronizePrivateGroupMembers(guild, existingChannelId,
                         BridgeDisplayNames.channelName(group.name(), entry.getKey()),
-                        desiredBotIds, config.categoryId, group.passwordProtected(), config.privateGroupRoleIds, () -> {
+                        desiredBotIds, config.categoryId, group.passwordProtected(), roles, () -> {
                             updated.incrementAndGet();
                             finishOne.run();
                         }, error -> { failed.incrementAndGet(); finishOne.run(); });
@@ -112,7 +114,7 @@ public final class DiscordGroupSynchronizer {
             pending.incrementAndGet();
             DiscordChannelManager.createPrivateGroupChannel(guild, config.categoryId, entry.getKey(),
                     group.name(),
-                    desiredBotIds, group.passwordProtected(), config.privateGroupRoleIds, channel -> {
+                    desiredBotIds, group.passwordProtected(), roles, channel -> {
                         synchronized (mappings) {
                             mappings.put(groupKey, channel.getId());
                             if (!persist(mappings, failed)) {

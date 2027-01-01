@@ -69,6 +69,25 @@ class VoicechatIntegrationTest {
         assertEquals(1, changes.get());
     }
 
+    @Test void emptyPersistentGroupRemainsUntilSvcConfirmsRemoval() {
+        UUID id = UUID.randomUUID();
+        var persistent = proxy(Group.class, Map.of("getId", () -> id, "getName", () -> "Crew",
+                "hasPassword", () -> false, "isHidden", () -> false, "isPersistent", () -> true,
+                "getType", () -> Group.Type.ISOLATED));
+        actualGroup.set(persistent);
+        dispatch(CreateGroupEvent.class, event(CreateGroupEvent.class, persistent));
+        drain();
+        actualGroup.set(null);
+        dispatch(LeaveGroupEvent.class, event(LeaveGroupEvent.class, persistent));
+        drain();
+        assertTrue(VoicechatIntegration.snapshot().isEmpty());
+        assertTrue(VoicechatIntegration.groupSnapshot().get(id).persistent());
+        api = proxy(VoicechatServerApi.class, Map.of("getGroup", () -> null));
+        dispatch(RemoveGroupEvent.class, event(RemoveGroupEvent.class, persistent));
+        drain();
+        assertFalse(VoicechatIntegration.groupSnapshot().containsKey(id));
+    }
+
     @Test
     void canceledCreationDoesNotCreatePhantomMembership() {
         dispatch(CreateGroupEvent.class, event(CreateGroupEvent.class, group()));

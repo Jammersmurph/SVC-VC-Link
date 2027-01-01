@@ -18,6 +18,7 @@ final class FluxerBridge implements AutoCloseable {
     private final FluxerConfig config;
     private final BotProfiles profiles = new BotProfiles();
     private final DiscordPresenceTracker presence;
+    private final PersonalSessions sessions;
     volatile Map<UUID,String> playerNames = Map.of();
     private final Map<Integer,NicknameJournal> nicknames = new ConcurrentHashMap<>();
     private final Map<Integer,String> appliedNames = new HashMap<>();
@@ -44,7 +45,8 @@ final class FluxerBridge implements AutoCloseable {
         return Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().name("svc-fluxer-" + task).factory());
     }
 
-    FluxerBridge(Path path, FluxerConfig config, DiscordPresenceTracker presence) {
+    FluxerBridge(Path path, FluxerConfig config, DiscordPresenceTracker presence, PersonalSessions sessions) {
+        this.sessions = sessions;
         this.path = path;
         this.config = config;
         this.presence = presence;
@@ -70,7 +72,7 @@ final class FluxerBridge implements AutoCloseable {
         }, 10, 10, TimeUnit.MILLISECONDS);
     }
 
-    private int capacity() { return Math.min(config.maxIdentities,config.botTokens.size()); }
+    int capacity() { return Math.min(config.maxIdentities,config.botTokens.size()); }
 
     void requestSync() {
         // Invalidate cached channel permissions on the control worker before its next pass.
@@ -177,8 +179,8 @@ final class FluxerBridge implements AutoCloseable {
         if (!haveSnapshot || bots.stream().anyMatch(b -> b.user == null)) { state = "waiting for guild voice state"; return; }
         for (int slot = 0; slot < bots.size(); slot++)
             profiles.schedule(endpoints.api(),config.guildId,bots.get(slot).user,config.botTokens.get(slot),true);
-        var groups = VoicechatIntegration.groupSnapshot();
-        var assignments = identities.reconcile(VoicechatIntegration.snapshot());
+        var groups = sessions.groups(DiscordPresenceTracker.Platform.FLUXER);
+        var assignments = identities.reconcile(sessions.members(DiscordPresenceTracker.Platform.FLUXER));
         Map<UUID,List<GroupIdentityCoordinator.Assignment>> active = new HashMap<>();
         for (var a : assignments.assignments()) active.computeIfAbsent(a.groupId(), ignored -> new ArrayList<>()).add(a);
         Map<UUID, List<DiscordPresenceTracker.Participant>> roster = new HashMap<>();
@@ -217,6 +219,7 @@ final class FluxerBridge implements AutoCloseable {
             if (group == null) continue;
             Set<String> access = new TreeSet<>();
             access.add(bots.getFirst().user);
+            if (group.personalUser() != null) access.add(group.personalUser());
             entry.getValue().forEach(a -> access.add(bots.get(a.slot()).user));
             String policy = group.name() + "|" + group.passwordProtected() + "|" + access;
             String channel = config.channelMappings.get(id);
@@ -226,7 +229,21 @@ final class FluxerBridge implements AutoCloseable {
                 if (channel == null) {
                     body.addProperty("type",2);
                     body.addProperty("parent_id",config.categoryId);
-                    channel = text(request("POST","/guilds/" + config.guildId + "/channels",body),"id");
+                    try {
+                        if (group.personalUser() != null) {
+                            var member = request("GET","/guilds/" + config.guildId + "/members/" + group.personalUser(),null);
+                            var user = member.getAsJsonObject("user");
+                            if (user == null || !group.personalUser().equals(text(user,"id"))
+                                    || "true".equals(text(user,"bot"))) throw new IOException();
+                            if (sessions.room(id) == null) continue;
+                        }
+                        channel = text(request("POST","/guilds/" + config.guildId + "/channels",body),"id");
+                    } catch (IOException rejected) {
+                        if (group.personalUser() == null) throw rejected;
+                        var session = sessions.room(id);
+                        if (session != null) session.failed = true;
+                        continue;
+                    }
                     if (!FluxerConfig.id(channel)) throw new IOException();
                     config.channelMappings.put(id,channel);
                     try { persist(); }
@@ -255,7 +272,7 @@ final class FluxerBridge implements AutoCloseable {
     }
 
     private void updateNicknames() {
-        var membership = VoicechatIntegration.snapshot();
+        var membership = sessions.members(DiscordPresenceTracker.Platform.FLUXER);
         for (int slot = 0; slot < bots.size(); slot++) {
             var bot = bots.get(slot);
             if (bot.user == null) continue;
@@ -301,7 +318,8 @@ final class FluxerBridge implements AutoCloseable {
             }
         }
         var overwrites = new JsonArray();
-        for (var rule : GroupChannelAccess.plan(group.passwordProtected(), Long.parseLong(cfg.guildId), inherited, cfg.privateGroupRoleIds, bots)) {
+        for (var rule : GroupChannelAccess.plan(group.passwordProtected(), Long.parseLong(cfg.guildId), inherited,
+                group.personalUser() == null ? cfg.privateGroupRoleIds : List.of(), bots)) {
             var o = new JsonObject();
             o.addProperty("id",Long.toString(rule.id()));
             o.addProperty("type",rule.role() ? 0 : 1);
@@ -318,6 +336,25 @@ final class FluxerBridge implements AutoCloseable {
     Map<UUID,List<DiscordPresenceTracker.Participant>> participants() { return people; }
     boolean hasSnapshot() { return haveSnapshot && !closed; }
     boolean retain(UUID id) { return people.containsKey(id); }
+
+    boolean ready(PersonalSession session) {
+        var route = routes.get(session.player);
+        return route != null && route.group.equals(session.room) && route.bot.handle != 0
+                && route.channel.equals(route.bot.channel);
+    }
+
+    boolean joined(PersonalSession session) {
+        var route = routes.get(session.player);
+        return haveSnapshot && ready(session) && route != null && route.channel.equals(occupants.get(session.account));
+    }
+
+    void sendPersonal(PersonalSession session, byte[] opus) {
+        var route = routes.get(session.player);
+        if (!haveSnapshot || route == null || !route.channel.equals(occupants.get(session.account))
+                || occupants.entrySet().stream().anyMatch(e -> route.channel.equals(e.getValue())
+                && !e.getKey().equals(session.account) && !e.getKey().equals(route.bot.user))) return;
+        send(session.player, session.room, opus);
+    }
 
     void send(UUID player, UUID group, byte[] opus) {
         Route route = routes.get(player);
@@ -353,6 +390,12 @@ final class FluxerBridge implements AutoCloseable {
                 String user = "fluxer:" + speaker;
                 if (!route.channel.equals(occupants.get(speaker)) || members.stream().noneMatch(p -> p.id().equals(user))) {
                     filtered++;
+                    continue;
+                }
+                var personal = sessions.room(route.group);
+                if (personal != null) {
+                    System.arraycopy(packet, 8, packet, 0, n - 8);
+                    personal.fluxer(speaker, packet, n - 8);
                     continue;
                 }
                 UUID id = VirtualDiscordRoster.memberId(route.group,user);

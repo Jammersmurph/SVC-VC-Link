@@ -120,6 +120,11 @@ class FluxerTest {
         Map<String, JsonObject> ids = new HashMap<>();
         rules.forEach(r -> ids.put(r.getAsJsonObject().get("id").getAsString(),r.getAsJsonObject()));
         assertEquals(Set.of("1","3","4"),ids.keySet());
+        var personal = new VoicechatIntegration.GroupInfo(UUID.randomUUID(),"Personal",true,true,false,"PERSONAL","5");
+        var privateRules = FluxerBridge.channelBody(cfg,personal,category,Set.of("3","5")).getAsJsonArray("permission_overwrites");
+        Set<String> personalAccess = new HashSet<>();
+        privateRules.forEach(r -> personalAccess.add(r.getAsJsonObject().get("id").getAsString()));
+        assertEquals(Set.of("1","3","5"), personalAccess);
         assertEquals(1049600,ids.get("1").get("deny").getAsLong());
         assertEquals(1,ids.get("3").get("type").getAsInt());
         assertEquals(0,ids.get("4").get("type").getAsInt());

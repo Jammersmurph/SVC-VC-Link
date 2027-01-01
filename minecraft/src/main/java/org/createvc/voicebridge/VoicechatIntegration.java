@@ -25,7 +25,11 @@ import java.util.function.Consumer;
 @ForgeVoicechatPlugin
 public final class VoicechatIntegration implements VoicechatPlugin {
     public record GroupInfo(UUID id, String name, boolean passwordProtected, boolean hidden, boolean persistent,
-                            String type) {}
+                            String type, String personalUser) {
+        public GroupInfo(UUID id, String name, boolean passwordProtected, boolean hidden, boolean persistent, String type) {
+            this(id, name, passwordProtected, hidden, persistent, type, null);
+        }
+    }
 
     private static final Map<UUID, UUID> PLAYER_GROUPS = new ConcurrentHashMap<>();
     private static final Map<UUID, GroupInfo> GROUPS = new ConcurrentHashMap<>();
@@ -144,7 +148,7 @@ public final class VoicechatIntegration implements VoicechatPlugin {
         registration.registerEvent(PlayerDisconnectedEvent.class, event -> {
             UUID oldGroup = PLAYER_GROUPS.remove(event.getPlayerUuid());
             if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals) && !groupRetention.test(oldGroup)) {
-                GROUPS.remove(oldGroup);
+                forgetTemporary(oldGroup);
             }
             notifyMembershipChanged();
         });
@@ -176,14 +180,18 @@ public final class VoicechatIntegration implements VoicechatPlugin {
             GroupInfo description = group == null ? null : describe(group);
             GroupInfo previous = group == null ? null : GROUPS.put(group.getId(), description);
             if (oldGroup != null && PLAYER_GROUPS.values().stream().noneMatch(oldGroup::equals)
-                    && !groupRetention.test(oldGroup)) GROUPS.remove(oldGroup);
+                    && !groupRetention.test(oldGroup)) forgetTemporary(oldGroup);
             UUID currentGroup = group == null ? null : group.getId();
             if (!java.util.Objects.equals(oldGroup, currentGroup)
                     || !java.util.Objects.equals(previous, description)) notifyMembershipChanged();
         });
     }
 
-    private static GroupInfo describe(Group group) {
+    private static void forgetTemporary(UUID id) {
+        GROUPS.computeIfPresent(id, (key, group) -> group.persistent() ? group : null);
+    }
+
+    static GroupInfo describe(Group group) {
         boolean hidden;
         try { hidden = group.isHidden(); }
         catch (NoSuchMethodError beforeHiddenGroups) { hidden = false; }
